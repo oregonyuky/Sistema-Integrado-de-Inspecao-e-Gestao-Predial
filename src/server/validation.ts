@@ -467,12 +467,19 @@ export const manifestationSchema = z.object({
   typicalCauses: optText(4000),
   classificationIds: z.array(uuid).max(50).optional().default([]),
 });
-export const classificationSchema = z.object({
-  code,
-  name: reqText(200),
-  kind: nativeEnum(ClassificationKind, "Selecione a dimensão."),
-  description: optText(4000),
-});
+export const LEVELED_KINDS = ["SEVERITY", "RISK", "URGENCY"] as const;
+export const classificationSchema = z
+  .object({
+    code,
+    name: reqText(200),
+    kind: nativeEnum(ClassificationKind, "Selecione a dimensão."),
+    description: optText(4000),
+    level: optNumber({ int: true, min: 1, max: 4 }),
+  })
+  .superRefine((v, c) => {
+    if (v.level !== null && !(LEVELED_KINDS as readonly string[]).includes(v.kind))
+      c.addIssue({ code: "custom", path: ["level"], message: "Nível só se aplica a gravidade, risco e urgência." });
+  });
 
 // ═════════════ Melhorias (dez/2026) ═════════════
 

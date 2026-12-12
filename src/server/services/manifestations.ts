@@ -8,8 +8,8 @@ import { ensureUuid } from "./common";
 
 const dup = (msg: string) => conflict("DUPLICATE_CODE", msg, { fields: { code: msg } });
 
-const serC = (c: { id: string; code: string; name: string; kind: string; description: string | null; sortOrder: number; status: string }) =>
-  ({ id: c.id, code: c.code, name: c.name, kind: c.kind, description: c.description, sortOrder: c.sortOrder, status: c.status });
+const serC = (c: { id: string; code: string; name: string; kind: string; description: string | null; level: number | null; sortOrder: number; status: string }) =>
+  ({ id: c.id, code: c.code, name: c.name, kind: c.kind, description: c.description, level: c.level, sortOrder: c.sortOrder, status: c.status });
 
 // ───────── Classificações técnicas (biblioteca própria, distinta das manifestações) ─────────
 export async function listClassifications(ctx: Ctx, q: { kind?: string; status?: string } = {}) {

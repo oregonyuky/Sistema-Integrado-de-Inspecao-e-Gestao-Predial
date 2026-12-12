@@ -41,8 +41,14 @@ Biblioteca normativa: **Norma → Edições (uma "Vigente") → Seções**. Cria
 
 ### Manifestações (`/manifestacoes`) — RF-021
 ![Manifestações](docs/screenshots/mod02-manifestacoes.png)
-Duas abas distintas: **Manifestações** (o que se observa: fissura, corrosão, infiltração…, com causas típicas) e **Classificações técnicas** (como qualificar: gravidade, origem, risco, urgência). Uma manifestação pode ser relacionada a várias classificações.
+Duas abas separadas: **Manifestações** (o que se observa: fissura, corrosão, infiltração…, com causas típicas) e **Classificações técnicas** (como se qualifica: gravidade, origem, risco, urgência). Uma manifestação pode ter várias classificações.
+- A tabela de manifestações tem **uma coluna por dimensão**: Gravidade, Origem e Urgência sempre, e Risco e Outra só quando estão em uso. Quando falta classificação, a célula mostra "—".
+- Gravidade, risco e urgência mostram o **nível de 1 a 4** com o nome, a cor e uma barra de 4 traços. A cor nunca aparece sozinha, sempre acompanha o texto.
+- **Clique no nome** para editar. O botão **Desativar/Reativar** fica dentro da janela de edição.
+- No celular, cada manifestação vira um cartão.
+
 ![Classificações](docs/screenshots/mod02-classificacoes.png)
+Na aba Classificações técnicas, cada classificação tem dimensão, nome e, para gravidade, risco e urgência, um **Nível (1 a 4)**, que define a barra e a cor na tabela.
 
 ### Empreendimento › Sistemas — RF-018
 ![Sistemas](docs/screenshots/mod02-sistemas.png)

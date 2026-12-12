@@ -9,7 +9,7 @@ import { db } from "../src/server/db";
 import type { Ctx } from "../src/server/context";
 import { createCatalogItem } from "../src/server/services/catalog";
 import { createCriterion } from "../src/server/services/criteria";
-import { createClassification, createManifestation } from "../src/server/services/manifestations";
+import { createClassification, createManifestation, updateClassification } from "../src/server/services/manifestations";
 import { createTypeField } from "../src/server/services/component-tech";
 import { createNorm, createEdition, createSection, addCatalogNormLink } from "../src/server/services/norms";
 
@@ -70,13 +70,18 @@ async function main() {
     for (const f of list) { await createTypeField(ctx, id, f); created++; }
   }
 
-  const clsDefs: [string, string, string][] = [["GRAV-BAIXA", "Gravidade baixa", "SEVERITY"], ["GRAV-MEDIA", "Gravidade média", "SEVERITY"], ["GRAV-ALTA", "Gravidade alta", "SEVERITY"],
-    ["ORIG-USO", "Origem: uso e desgaste", "ORIGIN"], ["ORIG-EXEC", "Origem: falha de execução", "ORIGIN"], ["ORIG-MANUT", "Origem: falta de manutenção", "ORIGIN"],
-    ["URG-IMED", "Urgência imediata", "URGENCY"], ["URG-CURTO", "Urgência a curto prazo", "URGENCY"], ["URG-PROG", "Urgência programável", "URGENCY"]];
+  // Nível 1 (menor) a 4 (maior) — usado na barra e na cor da tabela de manifestações.
+  const clsDefs: [string, string, string, number | null][] = [["GRAV-BAIXA", "Baixa", "SEVERITY", 1], ["GRAV-MEDIA", "Média", "SEVERITY", 2], ["GRAV-ALTA", "Alta", "SEVERITY", 3],
+    ["ORIG-USO", "Uso e desgaste", "ORIGIN", null], ["ORIG-EXEC", "Falha de execução", "ORIGIN", null], ["ORIG-MANUT", "Falta de manutenção", "ORIGIN", null],
+    ["URG-IMED", "Imediata", "URGENCY", 4], ["URG-CURTO", "Curto prazo", "URGENCY", 3], ["URG-PROG", "Programável", "URGENCY", 1]];
   const cls: Record<string, string> = {};
-  for (const [code, name, kind] of clsDefs) {
+  for (const [code, name, kind, level] of clsDefs) {
     let r = await db.technicalClassification.findFirst({ where: { organizationId: org, code } });
-    if (!r) { const x = await createClassification(ctx, { code, name, kind }); r = await db.technicalClassification.findFirst({ where: { id: x.id } }); created++; }
+    if (!r) { const x = await createClassification(ctx, { code, name, kind, level }); r = await db.technicalClassification.findFirst({ where: { id: x.id } }); created++; }
+    else if (r.level === null && level !== null && r.kind === kind) {
+      // completa o nível de dados criados antes deste campo existir (não altera nomes já editados)
+      await updateClassification(ctx, r.id, { code: r.code, name: r.name, kind: r.kind, description: r.description, level }); created++;
+    }
     cls[code] = r!.id;
   }
   const manDefs: [string, string, string, string[]][] = [

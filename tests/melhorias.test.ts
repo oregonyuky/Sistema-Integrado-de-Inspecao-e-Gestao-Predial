@@ -376,3 +376,19 @@ describe("Compatibilidade com os dados existentes", () => {
     expect(u).toMatchObject({ name: "Antigo editado", locationSystemId: null, params: {} });
   });
 });
+
+describe("Nível das classificações (tabela de manifestações)", () => {
+  it("aceita nível 1–4 para gravidade, risco e urgência e recusa nas demais dimensões", async () => {
+    const { createClassification, updateClassification, listClassifications } = await import("@/server/services/manifestations");
+    const org = await makeOrg("Nivel");
+    const alta = await createClassification(org.admin, { code: "GRAV-ALTA", name: "Alta", kind: "SEVERITY", level: "3" });
+    expect(alta.level).toBe(3);
+    expect(fields(await err(createClassification(org.admin, { code: "ORIG-X", name: "Uso", kind: "ORIGIN", level: 2 }))).level).toBeTruthy();
+    expect(fields(await err(createClassification(org.admin, { code: "URG-X", name: "Z", kind: "URGENCY", level: 5 }))).level).toBeTruthy();
+    const sem = await createClassification(org.admin, { code: "GRAV-SEM", name: "Sem nível", kind: "SEVERITY" });
+    expect(sem.level).toBeNull();
+    expect((await updateClassification(org.admin, sem.id, { code: "GRAV-SEM", name: "Crítica", kind: "SEVERITY", level: 4 })).level).toBe(4);
+    expect((await listClassifications(org.viewer)).map((c) => c.level).sort()).toEqual([3, 4]);
+    await expect(db.technicalClassification.update({ where: { id: alta.id }, data: { kind: "ORIGIN" } })).rejects.toThrow();
+  });
+});

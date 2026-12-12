@@ -801,6 +801,8 @@ model TechnicalClassification {
   name           String
   kind           ClassificationKind
   description    String?
+  /// Nível na escala de 1 (menor) a 4 (maior), para Gravidade, Risco e Urgência. Define a barra e a cor na tabela.
+  level          Int?
   sortOrder      Int                @default(0) @map("sort_order")
   status         RecordStatus       @default(ACTIVE)
   createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)

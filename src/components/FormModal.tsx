@@ -10,8 +10,8 @@ export type Field = {
 export type FormState = undefined | { id?: string; values: Record<string, string | boolean | string[]> };
 
 /** Modal de formulário simples e reutilizável: valida obrigatórios, envia e mostra erros por campo. */
-export function FormModal({ title, fields, state, onClose, onSaved, submit, okMsg, wide }: {
-  title: string; fields: Field[]; state: FormState; onClose: () => void; onSaved: () => void; okMsg: string; wide?: boolean;
+export function FormModal({ title, fields, state, onClose, onSaved, submit, okMsg, wide, extra }: {
+  extra?: React.ReactNode; title: string; fields: Field[]; state: FormState; onClose: () => void; onSaved: () => void; okMsg: string; wide?: boolean;
   submit: (values: Record<string, string | boolean | string[]>, id?: string) => Promise<unknown>;
 }) {
   const toast = useToast();
@@ -30,7 +30,7 @@ export function FormModal({ title, fields, state, onClose, onSaved, submit, okMs
   }
   return (
     <Modal open={!!state} onClose={onClose} title={title} onSubmit={onSubmit} wide={wide}
-      footer={<><button type="button" className="btn" onClick={onClose}>Cancelar</button><button className="btn btn-primary" disabled={busy}>{busy ? "Salvando…" : "Salvar"}</button></>}>
+      footer={<>{extra && <span style={{ marginRight: "auto" }}>{extra}</span>}<button type="button" className="btn" onClick={onClose}>Cancelar</button><button className="btn btn-primary" disabled={busy}>{busy ? "Salvando…" : "Salvar"}</button></>}>
       {top && <div className="alert alert-bad" role="alert" style={{ marginBottom: 12 }}>{top}</div>}
       <div className="grid">
         {fields.map((f, i) => {

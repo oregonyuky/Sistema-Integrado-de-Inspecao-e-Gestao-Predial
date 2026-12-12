@@ -157,7 +157,7 @@ npm run dev
 Telas explicadas em [README-TELAS.md](README-TELAS.md#parte-3--melhorias-dez2026-tipos-de-área-intervenções-e-hierarquia-nh01nh05). Para atualizar um clone existente:
 ```bash
 git pull && npm install && npx prisma generate
-npm run db:migrate        # aplica 3 migrações novas (20261201000000…, …000100_improvements, …000200_improvements_integrity)
+npm run db:migrate        # aplica 4 migrações novas (20261201000000…, …000100_improvements, …000200_improvements_integrity, …000300_classification_level)
 npm run db:seed:catalog   # opcional: acrescenta o sistema estrutural, campos técnicos de exemplo e, com --demo, a árvore NH no ATENAS
 npm run dev
 ```
@@ -182,11 +182,14 @@ npm run dev
 - Sistemas (NH03) podem ser cadastrados em **pavimentos** e em **áreas de primeiro nível** (sem pavimento). Ambientes internos não recebem sistemas.
 - NH01 ganhou os tipos de edificação **Área de lazer** e **Local específico**. Estacionamento já existia.
 
+## Tabela de manifestações
+A tabela tem uma coluna por dimensão (Gravidade, Origem, Urgência, além de Risco e Outra quando estão em uso). As classificações de gravidade, risco e urgência ganharam um **Nível (1 a 4)**, que define a barra e a cor. As classificações já cadastradas ficam sem nível até serem editadas. O `npm run db:seed:catalog` preenche o nível das classificações de exemplo que ele mesmo criou.
+
 ## Dados existentes
 Nada é apagado nem convertido. Os componentes antigos continuam funcionando sem sistema de pavimento: podem ser ligados depois pela edição ("Pavimento › sistema"). O texto livre "Ampliações" do empreendimento foi mantido.
 
 ## Testes executados
-`npm test`: **163 testes passando** (81 RF01 + 51 MOD-02 + 31 das melhorias) contra PostgreSQL real, incluindo gatilhos do banco, permissões e isolamento entre organizações. As 7 migrações foram aplicadas em um banco novo com um usuário **sem** permissão de criar no banco (o mesmo cenário do erro "permissão negada"). A interface foi percorrida por um script Playwright não versionado (Chromium, desktop e 390 px): criar tipo de área, árvore NH, novo componente no sistema, parametrização, critério próprio, foto, campos técnicos, intervenção com áreas e componente, sistemas integrados.
+`npm test`: **164 testes passando** (81 RF01 + 51 MOD-02 + 32 das melhorias) contra PostgreSQL real, incluindo gatilhos do banco, permissões e isolamento entre organizações. As 7 migrações foram aplicadas em um banco novo com um usuário **sem** permissão de criar no banco (o mesmo cenário do erro "permissão negada"). A interface foi percorrida por um script Playwright não versionado (Chromium, desktop e 390 px): criar tipo de área, árvore NH, novo componente no sistema, parametrização, critério próprio, foto, campos técnicos, intervenção com áreas e componente, sistemas integrados.
 
 ## Limitações das melhorias
 - Não há execução de inspeção: os critérios definem o formulário, mas ainda não há onde responder, registrar anomalias ou fotografar em campo.
