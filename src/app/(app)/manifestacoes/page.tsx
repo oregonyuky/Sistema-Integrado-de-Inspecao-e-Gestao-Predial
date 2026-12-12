@@ -58,7 +58,7 @@ export default function ManifestationsPage() {
               <tr key={m.id} style={m.status === "INACTIVE" ? { opacity: 0.65 } : undefined}>
                 <td className="mono">{m.code}</td>
                 <td><b>{m.name}</b>{m.description && <div className="sub muted">{m.description}</div>}{m.typicalCauses && <div className="sub muted">Causas: {m.typicalCauses}</div>}</td>
-                <td>{m.classifications.length ? m.classifications.map((c) => <span key={c.id} className="badge badge-plain" style={{ marginRight: 4 }}>{c.name}</span>) : <span className="muted">—</span>}</td>
+                <td>{m.classifications.length ? m.classifications.map((c) => <span key={c.id} className="badge badge-plain" style={{ margin: "0 4px 4px 0" }}>{c.name}</span>) : <span className="muted">—</span>}</td>
                 <td><StatusBadge status={m.status} /></td>
                 <td className="rowact">{can.write && <><button className="btn btn-quiet btn-sm" onClick={() => setState({ id: m.id, values: { code: m.code, name: m.name, description: str(m.description), typicalCauses: str(m.typicalCauses), classificationIds: m.classifications.map((c) => c.id) } })}>Editar</button>
                   <button className="btn btn-quiet btn-sm" disabled={busy} onClick={() => toggle(m.id, m.status === "ACTIVE")}>{m.status === "ACTIVE" ? "Desativar" : "Reativar"}</button></>}</td>

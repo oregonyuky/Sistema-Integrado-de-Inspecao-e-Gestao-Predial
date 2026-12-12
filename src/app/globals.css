@@ -124,7 +124,7 @@ main { padding: 28px 36px 64px; min-width: 0; max-width: 1280px; width: 100%; }
 .toolbar .grow { flex: 1 1 240px; }
 
 /* ── tables ── */
-.tablewrap { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r); overflow-x: auto; }
+.tablewrap { position: relative; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r); overflow-x: auto; }
 table.t { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
 .t th { text-align: left; font-weight: 500; font-size: 0.8rem; color: var(--ink-3); padding: 9px 14px; border-bottom: 1px solid var(--rule); background: #f4f5f3; white-space: nowrap; }
 .t td { padding: 11px 14px; border-bottom: 1px solid var(--rule-2); vertical-align: top; }
@@ -133,7 +133,9 @@ table.t { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
 .t td.num, .t th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .t .name { font-weight: 500; }
 .t .sub { color: var(--ink-3); font-size: 0.84rem; }
-.t .rowact { display: flex; gap: 2px; justify-content: flex-end; flex-wrap: wrap; }
+.t td.rowact { text-align: right; white-space: nowrap; width: 1%; }
+.t td.rowact > .btn { vertical-align: middle; }
+.t div.rowact, .t span.rowact { display: flex; gap: 2px; justify-content: flex-end; flex-wrap: wrap; }
 .pager { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; font-size: 0.88rem; color: var(--ink-2); gap: 12px; flex-wrap: wrap; }
 
 /* ── badges ── */
@@ -279,6 +281,7 @@ ul.tree ul { margin-left: 15px; border-left: 1px solid var(--rule); padding-left
   .stack td.acts { justify-content: flex-start; padding-top: 8px; }
   .stack td.acts::before { display: none; }
   .stack .rowact { justify-content: flex-start; }
+  .stack td.rowact { width: 100%; white-space: normal; flex-wrap: wrap; text-align: left; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
