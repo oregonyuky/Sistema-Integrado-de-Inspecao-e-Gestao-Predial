@@ -113,7 +113,7 @@ export function ProjectForm({ initial, readOnly }: { initial?: ProjectData; read
             <div className="c4"><TextField label="Tipologia construtiva" name="constructionTypology" value={v.constructionTypology} onChange={set("constructionTypology")} error={err("constructionTypology")} /></div>
             <div className="c6"><TextField label="Sistema construtivo predominante" name="predominantSystem" value={v.predominantSystem} onChange={set("predominantSystem")} error={err("predominantSystem")} /></div>
             <div className="c6"><TextArea label="Estrutura" name="structureInfo" value={v.structureInfo} onChange={set("structureInfo")} error={err("structureInfo")} maxLength={4000} /></div>
-            <div className="c6"><TextArea label="Ampliações" name="expansionsInfo" value={v.expansionsInfo} onChange={set("expansionsInfo")} error={err("expansionsInfo")} maxLength={4000} /></div>
+            <div className="c6"><TextArea label="Ampliações (texto livre)" name="expansionsInfo" value={v.expansionsInfo} onChange={set("expansionsInfo")} error={err("expansionsInfo")} maxLength={4000} hint="Para registrar cada ampliação com áreas por categoria e componentes, use a aba Intervenções do empreendimento." /></div>
             <div className="c6"><TextArea label="Reformas" name="renovationsInfo" value={v.renovationsInfo} onChange={set("renovationsInfo")} error={err("renovationsInfo")} maxLength={4000} /></div>
             <div style={{ gridColumn: "span 12" }}><TextArea label="Observações técnicas" name="technicalNotes" value={v.technicalNotes} onChange={set("technicalNotes")} error={err("technicalNotes")} maxLength={4000} /></div>
           </div>

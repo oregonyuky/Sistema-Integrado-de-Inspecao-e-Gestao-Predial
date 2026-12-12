@@ -34,7 +34,9 @@ export const buildingTypeLabels = {
   TOWER: "Torre",
   STANDALONE: "Edificação isolada",
   AUXILIARY: "Edificação auxiliar (portaria, casa de gás…)",
-  PARKING: "Edifício-garagem",
+  PARKING: "Edifício-garagem / estacionamento",
+  LEISURE: "Área de lazer",
+  SPECIFIC_AREA: "Local específico",
   OTHER: "Outro",
 } as const;
 
@@ -107,3 +109,7 @@ export const criterionResponseLabels = {
   SINGLE_CHOICE: "Escolha única",
 } as const;
 export const classificationKindLabels = { SEVERITY: "Gravidade", ORIGIN: "Origem", RISK: "Risco", URGENCY: "Urgência", OTHER: "Outra" } as const;
+
+export const fieldKindLabels = { TEXT: "Texto", NUMBER: "Número", DATE: "Data", BOOLEAN: "Sim / Não", SELECT: "Lista de opções" } as const;
+export const interventionProgressLabels = { PLANNED: "Planejada", IN_PROGRESS: "Em andamento", DONE: "Concluída", CANCELLED: "Cancelada" } as const;
+export const nhLabels = { NH01: "Bloco ou local", NH02: "Pavimento", NH03: "Sistema", NH04: "Tipo de componente", NH05: "Componente" } as const;

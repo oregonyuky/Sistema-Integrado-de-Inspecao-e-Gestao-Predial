@@ -123,6 +123,7 @@ export function serializeLocation(l: LocationRow) {
     code: l.code,
     name: l.name,
     locationType: l.locationType,
+    customTypeId: l.customTypeId,
     areaClass: l.areaClass,
     floorKind: l.floorKind,
     floorOrder: l.floorOrder,

@@ -13,6 +13,7 @@ import {
 } from "../validation";
 import { serializeBuilding, serializeLocation } from "../serializers";
 import { ensureUuid, loadActiveProject, loadLocation, loadProject, type Db } from "./common";
+import { loadOption, serializeOption } from "./options";
 
 const include = { privateUnit: true } as const;
 
@@ -73,18 +74,22 @@ async function collectSubtree(db_: Db, ctx: Ctx, rootId: string): Promise<{ leve
 export async function getTree(ctx: Ctx, projectId: string) {
   ensureUuid(projectId, "Empreendimento");
   const project = await loadProject(db, ctx, projectId);
-  const [buildings, locations] = await Promise.all([
+  const [buildings, locations, customTypes] = await Promise.all([
     db.building.findMany({ where: { projectId, organizationId: ctx.organizationId }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
+    // inclui os inativos: locais antigos continuam mostrando o nome do tipo
+
     db.location.findMany({
       where: { projectId, organizationId: ctx.organizationId },
       include,
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     }),
+    db.optionItem.findMany({ where: { organizationId: ctx.organizationId, list: "LOCATION_TYPE" }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
   ]);
   return {
     project: { id: project.id, code: project.code, name: project.name, status: project.status },
     buildings: buildings.map(serializeBuilding),
     locations: locations.map(serializeLocation),
+    customTypes: customTypes.map(serializeOption),
   };
 }
 
@@ -171,6 +176,13 @@ export async function createLocation(ctx: Ctx, projectId: string, raw: unknown) 
   if (input.locationType !== "UNIT" && input.unit)
     throw invalid("Dados de unidade só se aplicam ao tipo Unidade privativa.", { locationType: "Tipo incompatível." });
 
+  if (input.customTypeId) {
+    // Tipos personalizados valem para áreas sem edificação (primeiro nível do empreendimento).
+    if (buildingId || parentId)
+      throw invalid("Tipos personalizados são usados em áreas sem edificação.", { customTypeId: "Disponível apenas para áreas sem edificação." });
+    await loadOption(db, ctx, input.customTypeId, "LOCATION_TYPE", "locationType");
+    input.locationType = "OTHER";
+  }
   await assertCodeFree(db, projectId, buildingId, input.code);
 
   const isFloor = input.locationType === "FLOOR";
@@ -185,6 +197,7 @@ export async function createLocation(ctx: Ctx, projectId: string, raw: unknown) 
         code: input.code,
         name: input.name,
         locationType: input.locationType,
+        customTypeId: input.customTypeId,
         areaClass: isUnit ? "PRIVATE" : (input.areaClass ?? "UNDEFINED"),
         floorKind: isFloor ? input.floorKind : null,
         floorOrder: isFloor ? input.floorOrder : null,
@@ -216,6 +229,14 @@ export async function updateLocation(ctx: Ctx, id: string, raw: unknown) {
       throw invalid("Pavimentos e unidades não podem mudar de tipo. Cadastre um novo elemento.", { locationType: "Alteração de tipo não permitida." });
   }
   if (input.code && input.code !== before.code) await assertCodeFree(db, before.projectId, before.buildingId, input.code, id);
+  if (input.customTypeId !== undefined && input.customTypeId !== before.customTypeId && input.customTypeId) {
+    if (before.buildingId || before.parentLocationId)
+      throw invalid("Tipos personalizados são usados em áreas sem edificação.", { customTypeId: "Disponível apenas para áreas sem edificação." });
+    if (before.locationType === "FLOOR" || before.locationType === "UNIT")
+      throw invalid("Pavimentos e unidades não podem mudar de tipo. Cadastre um novo elemento.", { locationType: "Alteração de tipo não permitida." });
+    await loadOption(db, ctx, input.customTypeId, "LOCATION_TYPE", "locationType");
+    input.locationType = "OTHER";
+  }
 
   const type = input.locationType ?? before.locationType;
   const isFloor = type === "FLOOR";
@@ -225,6 +246,8 @@ export async function updateLocation(ctx: Ctx, id: string, raw: unknown) {
   if (input.code !== undefined) data.code = input.code;
   if (input.name !== undefined) data.name = input.name;
   if (input.locationType !== undefined) data.locationType = input.locationType;
+  if (input.customTypeId) data.customType = { connect: { id: input.customTypeId } };
+  else if (input.customTypeId === null || (input.locationType !== undefined && input.locationType !== "OTHER")) data.customType = { disconnect: true };
   if (input.areaM2 !== undefined) data.areaM2 = input.areaM2;
   if (input.description !== undefined) data.description = input.description;
   if (isUnit) data.areaClass = "PRIVATE";

@@ -1,10 +1,10 @@
 "use client";
 import { useMemo, useState } from "react";
 import { api } from "@/ui/api";
-import { CatalogItemModal, CriterionModal, NormLinkModal, type ItemModalState } from "@/components/CatalogModals";
+import { CatalogItemModal, CriterionModal, NormLinkModal, TypeFieldModal, type ItemModalState, type TypeField } from "@/components/CatalogModals";
 import type { CatItem, Criterion, NormLink } from "@/components/catalog-types";
 import { Chevron, Empty, ErrorBox, Loading, StatusBadge, TextField, useAction, useCan, useConfirm, useFetch } from "@/ui/kit";
-import { catalogKindLabels, criterionResponseLabels } from "@/lib/labels";
+import { catalogKindLabels, criterionResponseLabels, fieldKindLabels } from "@/lib/labels";
 
 type Node = { item: CatItem; children: Node[] };
 
@@ -30,7 +30,8 @@ export default function CatalogPage() {
   const [itemModal, setItemModal] = useState<ItemModalState>(undefined);
   const [critModal, setCritModal] = useState<Criterion | null | undefined>(undefined);
   const [linkModal, setLinkModal] = useState(false);
-  const [tab, setTab] = useState<"criteria" | "norms">("criteria");
+  const [tab, setTab] = useState<"criteria" | "norms" | "fields">("fields");
+  const [fieldModal, setFieldModal] = useState<TypeField | null | undefined>(undefined);
 
   const items = data?.items ?? [];
   const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
@@ -58,6 +59,7 @@ export default function CatalogPage() {
   const selected = sel ? byId.get(sel) : undefined;
   const crit = useFetch<Criterion[]>(selected?.kind === "TYPE" ? `/api/catalog/${selected.id}/criteria` : null);
   const norms = useFetch<NormLink[]>(selected ? `/api/catalog/${selected.id}/norms` : null);
+  const tfields = useFetch<TypeField[]>(selected?.kind === "TYPE" ? `/api/catalog/${selected.id}/fields` : null);
   const path = (i: CatItem) => { const out: string[] = []; let c: CatItem | undefined = i; while (c) { out.unshift(c.name); c = c.parentId ? byId.get(c.parentId) : undefined; } return out; };
   const toggle = (id: string) => setOpen((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const expandAll = () => { const s = new Set<string>(); const w = (n: Node) => { if (n.children.length) s.add(n.item.id); n.children.forEach(w); }; roots.forEach(w); setOpen(s); };
@@ -145,9 +147,27 @@ export default function CatalogPage() {
             {!can.admin && can.write && <p className="hint" style={{ marginBottom: 10 }}>Desativar itens do catálogo exige perfil de administrador.</p>}
 
             <nav className="tabs" aria-label="Seções do item" style={{ marginBottom: 14 }}>
+              {selected.kind === "TYPE" && <button type="button" aria-selected={tab === "fields"} onClick={() => setTab("fields")}>Campos técnicos</button>}
               {selected.kind === "TYPE" && <button type="button" aria-selected={tab === "criteria"} onClick={() => setTab("criteria")}>Critérios de inspeção</button>}
               <button type="button" aria-selected={tab === "norms" || selected.kind !== "TYPE"} onClick={() => setTab("norms")}>Normas aplicáveis</button>
             </nav>
+
+            {selected.kind === "TYPE" && tab === "fields" && (<>
+              <p className="muted" style={{ marginBottom: 8 }}>Parametrização do componente: dados técnicos que cada componente deste tipo preenche na sua ficha (ex.: seção e fck de um pilar).</p>
+              {tfields.error ? <ErrorBox error={tfields.error} onRetry={tfields.reload} /> : tfields.loading && !tfields.data ? <Loading /> : !tfields.data?.length ? <p className="muted">Nenhum campo técnico definido.</p> : (
+                <ul className="rowlist">{tfields.data.map((f, idx) => (
+                  <li key={f.id} style={{ opacity: f.status === "INACTIVE" ? 0.6 : 1 }}>
+                    <div style={{ minWidth: 0 }}><b>{f.label}</b> {f.required && <span className="req" title="Obrigatório">*</span>}
+                      <div className="sub muted"><span className="mono">{f.code}</span> · {fieldKindLabels[f.kind]}{f.unit ? ` (${f.unit})` : ""}{f.options.length ? ` · ${f.options.join(" / ")}` : ""}{f.status === "INACTIVE" ? " · inativo" : ""}</div></div>
+                    {can.write && <div className="rowact" style={{ display: "flex", gap: 2 }}>
+                      <button className="btn btn-quiet btn-sm" disabled={busy || idx === 0} aria-label={`Subir ${f.code}`} onClick={async () => { await run(() => api(`/api/type-fields/${f.id}/reorder`, { body: { direction: "up" } })); tfields.reload(); }}>↑</button>
+                      <button className="btn btn-quiet btn-sm" disabled={busy || idx === tfields.data!.length - 1} aria-label={`Descer ${f.code}`} onClick={async () => { await run(() => api(`/api/type-fields/${f.id}/reorder`, { body: { direction: "down" } })); tfields.reload(); }}>↓</button>
+                      <button className="btn btn-quiet btn-sm" onClick={() => setFieldModal(f)}>Editar</button>
+                      <button className="btn btn-quiet btn-sm" disabled={busy} onClick={async () => { await run(() => api(`/api/type-fields/${f.id}/${f.status === "ACTIVE" ? "deactivate" : "reactivate"}`, { method: "POST" }), f.status === "ACTIVE" ? "Campo desativado (valores já preenchidos são mantidos)." : "Campo reativado."); tfields.reload(); }}>{f.status === "ACTIVE" ? "Desativar" : "Reativar"}</button>
+                    </div>}
+                  </li>))}</ul>)}
+              {can.write && selected.status === "ACTIVE" && <div className="actions" style={{ marginTop: 12 }}><button className="btn btn-sm btn-primary" onClick={() => setFieldModal(null)}>Novo campo técnico</button></div>}
+            </>)}
 
             {selected.kind === "TYPE" && tab === "criteria" && (<>
               {crit.error ? <ErrorBox error={crit.error} onRetry={crit.reload} /> : crit.loading && !crit.data ? <Loading /> : !crit.data?.length ? (
@@ -202,6 +222,7 @@ export default function CatalogPage() {
 
       <CatalogItemModal items={items} state={itemModal} onClose={() => setItemModal(undefined)}
         onSaved={(id) => { setItemModal(undefined); setSel(id); reload(); }} />
+      {selected?.kind === "TYPE" && <TypeFieldModal typeId={selected.id} state={fieldModal} onClose={() => setFieldModal(undefined)} onSaved={() => { setFieldModal(undefined); tfields.reload(); }} />}
       {selected?.kind === "TYPE" && <CriterionModal typeId={selected.id} state={critModal} onClose={() => setCritModal(undefined)} onSaved={() => { setCritModal(undefined); crit.reload(); reload(); }} />}
       {selected && <NormLinkModal itemId={selected.id} open={linkModal} onClose={() => setLinkModal(false)} onSaved={() => { setLinkModal(false); norms.reload(); reload(); }} />}
     </>

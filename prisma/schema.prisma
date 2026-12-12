@@ -74,6 +74,8 @@ enum BuildingType {
   AUXILIARY
   PARKING
   OTHER
+  LEISURE
+  SPECIFIC_AREA
 
   @@map("building_type")
 }
@@ -182,6 +184,16 @@ model Organization {
   manifestations          Manifestation[]
   classifications         TechnicalClassification[]
   manifestationClassLinks ManifestationClassification[]
+  optionItems             OptionItem[]
+  interventions           Intervention[]
+  interventionAreas       InterventionArea[]
+  interventionComponents  InterventionComponent[]
+  integratedSystems       IntegratedSystem[]
+  locationSystems         LocationSystem[]
+  typeFields              CatalogTypeField[]
+  componentCriteria       ComponentCriterion[]
+  componentExclusions     ComponentCriterionExclusion[]
+  componentPhotos         ComponentPhoto[]
 
   @@map("organizations")
 }
@@ -273,6 +285,9 @@ model Project {
   history         ProjectHistory[]
   components      Component[]
   projectSystems  ProjectSystem[]
+  interventions     Intervention[]
+  integratedSystems IntegratedSystem[]
+  locationSystems   LocationSystem[]
 
   @@unique([organizationId, code])
   @@index([organizationId, clientId])
@@ -374,6 +389,10 @@ model Location {
   children     Location[]   @relation("LocationTree")
   privateUnit  PrivateUnit?
   components   Component[]
+  customTypeId String?      @map("custom_type_id") @db.Uuid
+  customType   OptionItem?  @relation(fields: [customTypeId], references: [id], onDelete: Restrict)
+  systems      LocationSystem[]
+  interventions Intervention[]
 
   @@unique([projectId, codeScopeId, code])
   @@index([organizationId, projectId])
@@ -583,6 +602,9 @@ model CatalogItem {
   systemUses   ProjectSystem[]
   normLinks    CatalogItemNormSection[]
   criteria     InspectionCriterion[]
+  integratedSystems IntegratedSystem[]
+  locationSystems   LocationSystem[]
+  typeFields        CatalogTypeField[]
 
   @@unique([organizationId, code])
   @@index([organizationId, kind])
@@ -616,6 +638,13 @@ model Component {
   project      Project      @relation(fields: [projectId], references: [id], onDelete: Restrict)
   type         CatalogItem  @relation(fields: [typeId], references: [id], onDelete: Restrict)
   location     Location?    @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  locationSystemId String?         @map("location_system_id") @db.Uuid
+  locationSystem   LocationSystem? @relation(fields: [locationSystemId], references: [id], onDelete: Restrict)
+  params           Json            @default("{}")
+  ownCriteria      ComponentCriterion[]
+  exclusions       ComponentCriterionExclusion[]
+  photos           ComponentPhoto[]
+  interventionLinks InterventionComponent[]
 
   @@unique([projectId, tag])
   @@index([organizationId, projectId, status])
@@ -740,6 +769,7 @@ model InspectionCriterion {
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   type         CatalogItem  @relation(fields: [typeId], references: [id], onDelete: Restrict)
+  exclusions   ComponentCriterionExclusion[]
 
   @@unique([typeId, code])
   @@map("inspection_criteria")
@@ -796,4 +826,255 @@ model ManifestationClassification {
 
   @@unique([manifestationId, classificationId])
   @@map("manifestation_classifications")
+}
+
+// ═══════════════ Melhorias (dez/2026): listas personalizáveis, intervenções, hierarquia NH01–NH05 ═══════════════
+
+enum OptionList {
+  LOCATION_TYPE // tipos extras de área (além dos padrões do sistema)
+  AREA_CATEGORY // categorias de área de uma intervenção (área coberta, descoberta, subsolo…)
+  INTERVENTION_TYPE // manutenção, reforma, demolição, ampliação…
+
+  @@map("option_list")
+}
+
+/// Itens de listas da organização. `builtin` = item padrão do sistema (não pode ser alterado nem desativado).
+model OptionItem {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  list           OptionList
+  code           String
+  name           String
+  builtin        Boolean      @default(false)
+  sortOrder      Int          @default(0) @map("sort_order")
+  status         RecordStatus @default(ACTIVE)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization  Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  locations     Location[]
+  interventions Intervention[]
+  areas         InterventionArea[]
+
+  @@unique([organizationId, list, code])
+  @@index([organizationId, list, status])
+  @@map("option_items")
+}
+
+enum InterventionProgress {
+  PLANNED
+  IN_PROGRESS
+  DONE
+  CANCELLED
+
+  @@map("intervention_progress")
+}
+
+/// Intervenção no empreendimento (manutenção, reforma, demolição, ampliação…).
+model Intervention {
+  id             String               @id @default(uuid()) @db.Uuid
+  organizationId String               @map("organization_id") @db.Uuid
+  projectId      String               @map("project_id") @db.Uuid
+  typeId         String               @map("type_id") @db.Uuid
+  locationId     String?              @map("location_id") @db.Uuid
+  name           String
+  description    String?
+  startDate      DateTime?            @map("start_date") @db.Date
+  endDate        DateTime?            @map("end_date") @db.Date
+  progress       InterventionProgress @default(PLANNED)
+  notes          String?
+  status         RecordStatus         @default(ACTIVE)
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization            @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  project      Project                 @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  type         OptionItem              @relation(fields: [typeId], references: [id], onDelete: Restrict)
+  location     Location?               @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  areas        InterventionArea[]
+  components   InterventionComponent[]
+
+  @@index([organizationId, projectId])
+  @@index([projectId, status])
+  @@map("interventions")
+}
+
+/// Categorias de área dentro de uma intervenção (ex.: Ampliação 1 › Área coberta, 120 m²).
+model InterventionArea {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  interventionId String   @map("intervention_id") @db.Uuid
+  categoryId     String   @map("category_id") @db.Uuid
+  areaM2         Decimal? @map("area_m2") @db.Decimal(14, 2)
+  description    String?
+  sortOrder      Int      @default(0) @map("sort_order")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  intervention Intervention @relation(fields: [interventionId], references: [id], onDelete: Cascade)
+  category     OptionItem   @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  @@unique([interventionId, categoryId])
+  @@map("intervention_areas")
+}
+
+/// Componentes (itens da parametrização) afetados por uma intervenção.
+model InterventionComponent {
+  id             String  @id @default(uuid()) @db.Uuid
+  organizationId String  @map("organization_id") @db.Uuid
+  interventionId String  @map("intervention_id") @db.Uuid
+  componentId    String  @map("component_id") @db.Uuid
+  notes          String?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  intervention Intervention @relation(fields: [interventionId], references: [id], onDelete: Cascade)
+  component    Component    @relation(fields: [componentId], references: [id], onDelete: Restrict)
+
+  @@unique([interventionId, componentId])
+  @@index([componentId])
+  @@map("intervention_components")
+}
+
+/// Sistema integrado: reúne os sistemas de vários pavimentos que formam um só sistema (continuidade).
+model IntegratedSystem {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  projectId      String       @map("project_id") @db.Uuid
+  systemId       String       @map("system_id") @db.Uuid
+  name           String
+  description    String?
+  status         RecordStatus @default(ACTIVE)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  project      Project          @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  system       CatalogItem      @relation(fields: [systemId], references: [id], onDelete: Restrict)
+  members      LocationSystem[]
+
+  @@unique([projectId, name])
+  @@map("integrated_systems")
+}
+
+/// NH03: sistema cadastrado em um pavimento (ou área sem edificação).
+model LocationSystem {
+  id                 String       @id @default(uuid()) @db.Uuid
+  organizationId     String       @map("organization_id") @db.Uuid
+  projectId          String       @map("project_id") @db.Uuid
+  locationId         String       @map("location_id") @db.Uuid
+  systemId           String       @map("system_id") @db.Uuid
+  integratedSystemId String?      @map("integrated_system_id") @db.Uuid
+  notes              String?
+  status             RecordStatus @default(ACTIVE)
+  createdAt          DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  project      Project           @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  location     Location          @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  system       CatalogItem       @relation(fields: [systemId], references: [id], onDelete: Restrict)
+  integrated   IntegratedSystem? @relation(fields: [integratedSystemId], references: [id], onDelete: Restrict)
+  components   Component[]
+
+  @@unique([locationId, systemId])
+  @@index([organizationId, projectId])
+  @@index([integratedSystemId])
+  @@map("location_systems")
+}
+
+enum FieldKind {
+  TEXT
+  NUMBER
+  DATE
+  BOOLEAN
+  SELECT
+
+  @@map("field_kind")
+}
+
+/// Parametrização do componente: campos técnicos definidos por tipo de componente (ex.: pilar → seção, fck).
+model CatalogTypeField {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  typeId         String       @map("type_id") @db.Uuid
+  code           String
+  label          String
+  kind           FieldKind
+  unit           String?
+  options        String[]
+  required       Boolean      @default(false)
+  sortOrder      Int          @default(0) @map("sort_order")
+  status         RecordStatus @default(ACTIVE)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  type         CatalogItem  @relation(fields: [typeId], references: [id], onDelete: Restrict)
+
+  @@unique([typeId, code])
+  @@map("catalog_type_fields")
+}
+
+/// Critérios de inspeção próprios de um componente (além dos herdados do tipo).
+model ComponentCriterion {
+  id             String            @id @default(uuid()) @db.Uuid
+  organizationId String            @map("organization_id") @db.Uuid
+  componentId    String            @map("component_id") @db.Uuid
+  code           String
+  label          String
+  description    String?
+  responseType   CriterionResponse @map("response_type")
+  required       Boolean           @default(true)
+  unit           String?
+  minValue       Decimal?          @map("min_value") @db.Decimal(14, 4)
+  maxValue       Decimal?          @map("max_value") @db.Decimal(14, 4)
+  options        String[]
+  sortOrder      Int               @default(0) @map("sort_order")
+  status         RecordStatus      @default(ACTIVE)
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  component    Component    @relation(fields: [componentId], references: [id], onDelete: Restrict)
+
+  @@unique([componentId, code])
+  @@map("component_criteria")
+}
+
+/// Critério do tipo dispensado para um componente específico.
+model ComponentCriterionExclusion {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  componentId    String   @map("component_id") @db.Uuid
+  criterionId    String   @map("criterion_id") @db.Uuid
+  reason         String?
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  component    Component           @relation(fields: [componentId], references: [id], onDelete: Restrict)
+  criterion    InspectionCriterion @relation(fields: [criterionId], references: [id], onDelete: Restrict)
+
+  @@unique([componentId, criterionId])
+  @@map("component_criterion_exclusions")
+}
+
+/// Fotos de identificação do componente (não são o registro fotográfico de inspeção).
+model ComponentPhoto {
+  id               String       @id @default(uuid()) @db.Uuid
+  organizationId   String       @map("organization_id") @db.Uuid
+  componentId      String       @map("component_id") @db.Uuid
+  fileName         String       @map("file_name")
+  mimeType         String       @map("mime_type")
+  sizeBytes        Int          @map("size_bytes")
+  sha256           String       @db.VarChar(64)
+  storageKey       String       @unique @map("storage_key")
+  caption          String?
+  uploadedByUserId String?      @map("uploaded_by_user_id") @db.Uuid
+  status           RecordStatus @default(ACTIVE)
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  component    Component    @relation(fields: [componentId], references: [id], onDelete: Restrict)
+
+  @@index([componentId])
+  @@map("component_photos")
 }

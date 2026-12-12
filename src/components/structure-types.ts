@@ -1,5 +1,11 @@
 export type B = { id: string; code: string; name: string; buildingType: string; description: string | null; builtAreaM2: number | null; constructionYear: number | null; notes: string | null; sortOrder: number; status: "ACTIVE" | "INACTIVE" };
-export type L = { id: string; buildingId: string | null; parentLocationId: string | null; code: string; name: string; locationType: string; areaClass: string; floorKind: string | null; floorOrder: number | null; elevationM: number | null; sortOrder: number; areaM2: number | null; description: string | null; status: "ACTIVE" | "INACTIVE"; unit: { unitType: string; privateAreaM2: number | null } | null };
-export type Tree = { project: { id: string; code: string; name: string; status: string }; buildings: B[]; locations: L[] };
-export type Sel = { kind: "b"; id: string } | { kind: "l"; id: string } | null;
+export type L = { id: string; buildingId: string | null; parentLocationId: string | null; code: string; name: string; locationType: string; customTypeId: string | null; areaClass: string; floorKind: string | null; floorOrder: number | null; elevationM: number | null; sortOrder: number; areaM2: number | null; description: string | null; status: "ACTIVE" | "INACTIVE"; unit: { unitType: string; privateAreaM2: number | null } | null };
+export type Opt = { id: string; code: string; name: string; builtin: boolean; status: "ACTIVE" | "INACTIVE" };
+export type Tree = { project: { id: string; code: string; name: string; status: string }; buildings: B[]; locations: L[]; customTypes: Opt[] };
+export type LS = { id: string; projectId: string; locationId: string; systemId: string; integratedSystemId: string | null; notes: string | null; status: "ACTIVE" | "INACTIVE" };
+export type TechComp = { id: string; publicCode: string; name: string; tag: string | null; typeId: string; locationId: string | null; locationSystemId: string | null; status: "ACTIVE" | "INACTIVE" };
+export type CatRow = { id: string; parentId: string | null; kind: "SYSTEM" | "SUBSYSTEM" | "TYPE"; code: string; name: string; status: "ACTIVE" | "INACTIVE" };
+export type IS = { id: string; systemId: string; name: string; description: string | null; status: "ACTIVE" | "INACTIVE" };
+export type TechTree = { locationSystems: LS[]; integratedSystems: IS[]; components: TechComp[]; catalog: CatRow[] };
+export type Sel = { kind: "b" | "l" | "s" | "t" | "c"; id: string } | null;
 export type Target = { buildingId: string | null; parentLocationId: string | null; label: string; mode: "building" | "floor" | "child" | "root" };

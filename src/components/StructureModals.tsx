@@ -4,6 +4,7 @@ import { api, ApiError } from "@/ui/api";
 import { Modal, SelectField, TextArea, TextField, opts, useToast } from "@/ui/kit";
 import { areaClassLabels, buildingTypeLabels, floorKindLabels, locationTypeLabels, unitTypeLabels } from "@/lib/labels";
 import type { B, L, Target, Tree } from "./structure-types";
+import { OptionSelect } from "./OptionSelect";
 
 const s = (x: unknown) => (x === null || x === undefined ? "" : String(x));
 
@@ -60,11 +61,15 @@ export function LocationModal({ projectId, state, onClose, onSaved }: {
   const target = state && "target" in state ? state.target : null;
   const fixedType = target?.mode === "floor" ? "FLOOR" : undefined;
   const f = useForm({
-    code: s(edit?.code), name: s(edit?.name), locationType: edit?.locationType ?? fixedType ?? (state && "type" in state ? s(state.type) : ""),
+    code: s(edit?.code), name: s(edit?.name),
+    locationType: edit?.customTypeId ? `custom:${edit.customTypeId}` : edit?.locationType ?? fixedType ?? (state && "type" in state ? s(state.type) : ""),
     areaClass: edit?.areaClass ?? "UNDEFINED", floorKind: s(edit?.floorKind), floorOrder: s(edit?.floorOrder), elevationM: s(edit?.elevationM),
     areaM2: s(edit?.areaM2), description: s(edit?.description), unitType: s(edit?.unit?.unitType) || "RESIDENTIAL", privateAreaM2: s(edit?.unit?.privateAreaM2),
   }, open);
-  const t = f.v.locationType;
+  const custom = f.v.locationType.startsWith("custom:") ? f.v.locationType.slice(7) : null;
+  const t = custom ? "OTHER" : f.v.locationType;
+  // Tipos personalizados: só para áreas sem edificação (primeiro nível do empreendimento).
+  const rootArea = edit ? !edit.buildingId && !edit.parentLocationId : target?.mode === "root";
   const typeOpts = useMemo(() => opts(locationTypeLabels).filter(([k]) => (target?.mode === "floor" ? k === "FLOOR" : k !== "FLOOR")), [target?.mode]);
 
   async function submit(e: React.FormEvent) {
@@ -74,6 +79,7 @@ export function LocationModal({ projectId, state, onClose, onSaved }: {
     f.setErrs(er); if (Object.keys(er).length) return f.setTop("Revise os campos destacados.");
     f.setBusy(true); f.setTop("");
     const body: Record<string, unknown> = { code: f.v.code, name: f.v.name, locationType: t, areaM2: f.v.areaM2, description: f.v.description };
+    if (rootArea) body.customTypeId = custom;
     if (t !== "UNIT") body.areaClass = f.v.areaClass;
     if (t === "FLOOR") { body.floorKind = f.v.floorKind || null; body.floorOrder = f.v.floorOrder; body.elevationM = f.v.elevationM; }
     if (t === "UNIT") body.unit = { unitType: f.v.unitType, privateAreaM2: f.v.privateAreaM2 };
@@ -90,8 +96,12 @@ export function LocationModal({ projectId, state, onClose, onSaved }: {
       footer={<><button type="button" className="btn" onClick={onClose}>Cancelar</button><button className="btn btn-primary" disabled={f.busy}>{f.busy ? "Salvando…" : "Salvar"}</button></>}>
       {f.top && <div className="alert alert-bad" role="alert" style={{ marginBottom: 12 }}>{f.top}</div>}
       <div className="grid">
-        <div className="c6"><SelectField label="Tipo" name="locationType" required value={t} onChange={f.set("locationType")} error={f.errs.locationType} placeholder="Selecione" options={edit ? opts(locationTypeLabels) : typeOpts}
-          disabled={!!edit && (edit.locationType === "FLOOR" || edit.locationType === "UNIT")} hint={edit && (edit.locationType === "FLOOR" || edit.locationType === "UNIT") ? "O tipo não pode ser alterado." : undefined} /></div>
+        <div className="c6">{rootArea && (!edit || (edit.locationType !== "FLOOR" && edit.locationType !== "UNIT"))
+          ? <OptionSelect list="LOCATION_TYPE" label="Tipo" name="locationType" required value={f.v.locationType} onChange={f.set("locationType")} error={f.errs.locationType || f.errs.customTypeId}
+              newLabel="Novo tipo" prefix="custom:" fixed={typeOpts.map(([k, l]) => [k, `${l} (padrão)`] as [string, string])}
+              keep={edit?.customTypeId ? { id: edit.customTypeId, name: "Tipo atual" } : null} />
+          : <SelectField label="Tipo" name="locationType" required value={t} onChange={f.set("locationType")} error={f.errs.locationType} placeholder="Selecione" options={edit ? opts(locationTypeLabels) : typeOpts}
+          disabled={!!edit && (edit.locationType === "FLOOR" || edit.locationType === "UNIT")} hint={edit && (edit.locationType === "FLOOR" || edit.locationType === "UNIT") ? "O tipo não pode ser alterado." : undefined} />}</div>
         <div className="c6"><TextField label="Código" name="code" required value={f.v.code} onChange={f.set("code")} error={f.errs.code} maxLength={40} hint="Único dentro da edificação." autoFocus /></div>
         <div style={{ gridColumn: "span 12" }}><TextField label="Nome" name="name" required value={f.v.name} onChange={f.set("name")} error={f.errs.name} maxLength={200} /></div>
         {t !== "UNIT" && t && <div className="c6"><SelectField label="Classificação da área" name="areaClass" value={f.v.areaClass} onChange={f.set("areaClass")} error={f.errs.areaClass} options={opts(areaClassLabels)} hint="Áreas comuns são tratadas separadamente das privativas." /></div>}

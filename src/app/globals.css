@@ -281,3 +281,14 @@ ul.tree ul { margin-left: 15px; border-left: 1px solid var(--rule); padding-left
   .stack .rowact { justify-content: flex-start; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* Hierarquia NH01–NH05 */
+.nh { flex: none; font: 500 0.68rem/1 var(--mono); color: var(--ink-2); background: var(--off-tint); border-radius: 3px; padding: 3px 5px; }
+.node[data-kind="s"] .gl, .node[data-kind="t"] .gl { color: var(--ok); }
+.node[data-kind="c"] .gl { color: var(--warn); }
+.photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
+.photos figure { margin: 0; border: 1px solid var(--rule); border-radius: var(--r); overflow: hidden; background: var(--surface); }
+.photos img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--rule-2); }
+.photos figcaption { padding: 8px; font-size: 0.85rem; display: flex; gap: 6px; justify-content: space-between; align-items: center; }
+.rowlist > li { padding: 10px 0; border-bottom: 1px solid var(--rule-2); display: flex; gap: 8px; justify-content: space-between; flex-wrap: wrap; }
+.rowlist { list-style: none; margin: 0; padding: 0; }

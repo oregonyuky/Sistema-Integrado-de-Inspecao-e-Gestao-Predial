@@ -10,15 +10,17 @@ import type { Ctx } from "../src/server/context";
 import { createCatalogItem } from "../src/server/services/catalog";
 import { createCriterion } from "../src/server/services/criteria";
 import { createClassification, createManifestation } from "../src/server/services/manifestations";
+import { createTypeField } from "../src/server/services/component-tech";
 import { createNorm, createEdition, createSection, addCatalogNormLink } from "../src/server/services/norms";
 
 type Sys = { code: string; name: string; types: [string, string][] };
 const SYSTEMS: Sys[] = [
   { code: "ELE", name: "Instalações elétricas", types: [["QDG", "Quadro geral de distribuição"], ["QD", "Quadro de distribuição"], ["GER", "Gerador"], ["LUM", "Luminária de emergência"]] },
-  { code: "HID", name: "Instalações hidrossanitárias", types: [["BOM", "Bomba de recalque"], ["RES", "Reservatório"], ["REG", "Registro / válvula"]] },
+  { code: "HID", name: "Instalações hidrossanitárias", types: [["BOM", "Bomba de recalque"], ["RES", "Reservatório"], ["REG", "Registro / válvula"], ["TUB", "Tubulação"]] },
   { code: "SPDA", name: "Proteção contra descargas atmosféricas", types: [["CAP", "Captor"], ["ATR", "Aterramento"]] },
   { code: "INC", name: "Prevenção e combate a incêndio", types: [["EXT", "Extintor de incêndio"], ["HID-INC", "Hidrante"], ["ALM", "Central de alarme"]] },
   { code: "ELV", name: "Transporte vertical", types: [["ELEV", "Elevador"]] },
+  { code: "EST", name: "Sistema estrutural", types: [["PIL", "Pilares"], ["VIG", "Vigas"], ["LAJ", "Lajes"]] },
   { code: "ENV", name: "Envoltória e estrutura", types: [["FAC", "Fachada"], ["COB", "Cobertura / telhado"], ["IMP", "Impermeabilização"]] },
 ];
 
@@ -52,6 +54,20 @@ async function main() {
     const id = typeIds[code]; if (!id) continue;
     if (await db.inspectionCriterion.count({ where: { typeId: id } })) continue;
     for (const [c, label, responseType, extra] of list) { await createCriterion(ctx, id, { code: c, label, responseType, required: true, ...(extra ?? {}) }); created++; }
+  }
+
+  // Parametrização do componente (campos técnicos por tipo) — genérica, ajuste à sua realidade.
+  const typeFields: Record<string, Record<string, unknown>[]> = {
+    "EST.PIL": [{ code: "IDENT", label: "Identificação no projeto", kind: "TEXT" }, { code: "SECAO", label: "Seção", kind: "SELECT", options: ["Retangular", "Circular", "Outra"] },
+      { code: "DIM", label: "Dimensões", kind: "TEXT" }, { code: "FCK", label: "fck", kind: "NUMBER", unit: "MPa" }],
+    "HID.BOM": [{ code: "POT", label: "Potência", kind: "NUMBER", unit: "cv" }, { code: "VAZAO", label: "Vazão", kind: "NUMBER", unit: "m³/h" }],
+    "HID.TUB": [{ code: "MATERIAL", label: "Material", kind: "SELECT", options: ["PVC", "PPR", "Cobre", "Aço galvanizado", "Outro"] },
+      { code: "DIAM", label: "Diâmetro", kind: "NUMBER", unit: "mm" }, { code: "APLIC", label: "Aplicação", kind: "SELECT", options: ["Água fria", "Água quente", "Esgoto", "Pluvial", "Incêndio"] }],
+  };
+  for (const [code, list] of Object.entries(typeFields)) {
+    const id = typeIds[code]; if (!id) continue;
+    if (await db.catalogTypeField.count({ where: { typeId: id } })) continue;
+    for (const f of list) { await createTypeField(ctx, id, f); created++; }
   }
 
   const clsDefs: [string, string, string][] = [["GRAV-BAIXA", "Gravidade baixa", "SEVERITY"], ["GRAV-MEDIA", "Gravidade média", "SEVERITY"], ["GRAV-ALTA", "Gravidade alta", "SEVERITY"],
@@ -104,6 +120,22 @@ async function main() {
       await createComponent(ctx, p.id, { typeId: typeIds["ELE.QDG"], locationId: loc?.id ?? null, name: "Quadro geral — demonstração", tag: "QDG-01" });
       await createComponent(ctx, p.id, { typeId: typeIds["INC.EXT"], locationId: loc?.id ?? null, name: "Extintor ABC 6 kg — demonstração", tag: "EXT-001" });
       console.log("Componentes de demonstração criados.");
+    }
+    // Hierarquia NH01–NH05 de demonstração: sistemas nos dois primeiros pavimentos e um sistema integrado.
+    const { addLocationSystem, createIntegratedSystem } = await import("../src/server/services/tech-tree");
+    const allFloors = await db.location.findMany({ where: { projectId: p.id, locationType: "FLOOR", status: "ACTIVE" }, orderBy: [{ floorOrder: "asc" }, { sortOrder: "asc" }] });
+    const floors = allFloors.filter((f) => f.buildingId === allFloors[0]?.buildingId).slice(0, 2); // dois pavimentos da mesma edificação
+    const hid = await find("HID"); const est = await find("EST");
+    if (floors.length && hid && est && !(await db.locationSystem.count({ where: { projectId: p.id } }))) {
+      const members: string[] = [];
+      for (const f of floors) {
+        const lsH = await addLocationSystem(ctx, f.id, { systemId: hid.id }); members.push(lsH.id);
+        const lsE = await addLocationSystem(ctx, f.id, { systemId: est.id });
+        await createComponent(ctx, p.id, { typeId: typeIds["HID.TUB"], name: `Tubulação ${f.name}`, locationSystemId: lsH.id });
+        await createComponent(ctx, p.id, { typeId: typeIds["EST.PIL"], name: `Pilar P1 — ${f.name}`, locationSystemId: lsE.id });
+      }
+      if (members.length > 1) await createIntegratedSystem(ctx, p.id, { systemId: hid.id, name: "Hidráulico — prumada principal", memberIds: members });
+      console.log("Hierarquia NH01–NH05 de demonstração criada.");
     }
   }
 }

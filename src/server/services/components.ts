@@ -9,6 +9,7 @@ import { day, ts } from "../serializers";
 import { ensureUuid, loadActiveProject, loadLocation, loadProject, pageArgs } from "./common";
 import { catalogChain, loadCatalogItem } from "./catalog";
 import { listAudit } from "./history";
+import { componentInspectionForm, listPhotos } from "./component-tech";
 
 type Cat = { id: string; parentId: string | null; kind: string; code: string; name: string; status: string };
 
@@ -51,6 +52,7 @@ function serialize(c: Row, map: Map<string, Cat>, path?: string[]) {
     subsystem: sub ? { id: sub.id, code: sub.code, name: sub.name } : null,
     system: system ? { id: system.id, code: system.code, name: system.name } : null,
     location: c.location ? { id: c.location.id, code: c.location.code, name: c.location.name, locationType: c.location.locationType, status: c.location.status, path: path ?? null } : null,
+    locationSystemId: c.locationSystemId, params: (c.params ?? {}) as Record<string, unknown>,
     name: c.name, tag: c.tag, manufacturer: c.manufacturer, model: c.model, serialNumber: c.serialNumber,
     installedOn: day(c.installedOn), description: c.description, notes: c.notes,
     status: c.status, deactivatedAt: c.deactivatedAt ? ts(c.deactivatedAt) : null, createdAt: ts(c.createdAt), updatedAt: ts(c.updatedAt),
@@ -69,6 +71,7 @@ export async function listComponents(ctx: Ctx, projectId: string, rawQuery: unkn
   else if (!q.status) where.status = "ACTIVE";
   if (q.typeId) where.typeId = q.typeId;
   if (q.locationId) where.locationId = q.locationId;
+  if (q.locationSystemId) where.locationSystemId = q.locationSystemId;
   if (q.systemId) {
     const typeIds = [...map.values()].filter((t) => t.kind === "TYPE" && chainOf(map, t.id)[0]?.id === q.systemId).map((t) => t.id);
     where.typeId = q.typeId ? (typeIds.includes(q.typeId) ? q.typeId : "00000000-0000-0000-0000-000000000000") : { in: typeIds };
@@ -106,14 +109,30 @@ export async function getComponent(ctx: Ctx, id: string) {
   if (!c) throw notFound("Componente");
   const map = await catalogMap(ctx);
   const path = c.locationId ? await locationPath(ctx, c.locationId) : undefined;
-  const [criteria, norms] = await Promise.all([
-    db.inspectionCriterion.findMany({ where: { typeId: c.typeId, organizationId: ctx.organizationId, status: "ACTIVE" }, orderBy: [{ sortOrder: "asc" }, { code: "asc" }] }),
+  const [inspection, norms, fields, photos, interventions, ls] = await Promise.all([
+    componentInspectionForm(ctx, id),
     applicableNorms(ctx, c.typeId),
+    db.catalogTypeField.findMany({ where: { typeId: c.typeId, organizationId: ctx.organizationId, status: "ACTIVE" }, orderBy: [{ sortOrder: "asc" }, { code: "asc" }] }),
+    listPhotos(ctx, id),
+    db.intervention.findMany({
+      where: { organizationId: ctx.organizationId, components: { some: { componentId: id } } },
+      include: { type: true }, orderBy: [{ startDate: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
+    }),
+    c.locationSystemId ? db.locationSystem.findFirst({ where: { id: c.locationSystemId }, include: { system: true, integrated: true } }) : null,
   ]);
+  const form = [
+    ...inspection.inherited.filter((k) => !k.excluded).map((k) => ({ ...k, origin: "TYPE" as const })),
+    ...inspection.own.filter((k) => k.status === "ACTIVE").map((k) => ({ ...k, origin: "COMPONENT" as const })),
+  ].map((k) => ({ id: k.id, code: k.code, label: k.label, responseType: k.responseType, required: k.required, unit: k.unit, options: k.options, origin: k.origin }));
   return {
     ...serialize(c, map, path),
     norms,
-    form: criteria.map((k) => ({ id: k.id, code: k.code, label: k.label, responseType: k.responseType, required: k.required, unit: k.unit, options: k.options })),
+    form,
+    inspection,
+    fields: fields.map((f) => ({ id: f.id, code: f.code, label: f.label, kind: f.kind, unit: f.unit, options: f.options, required: f.required })),
+    photos,
+    interventions: interventions.map((i) => ({ id: i.id, name: i.name, type: i.type.name, progress: i.progress, startDate: day(i.startDate), endDate: day(i.endDate), status: i.status })),
+    locationSystem: ls ? { id: ls.id, systemName: ls.system.name, integratedName: ls.integrated?.name ?? null, status: ls.status } : null,
   };
 }
 
@@ -122,6 +141,18 @@ async function validateLocation(ctx: Ctx, projectId: string, locationId: string 
   const l = await loadLocation(db, ctx, locationId).catch(() => null);
   if (!l || l.projectId !== projectId) throw invalid("A localização deve pertencer ao mesmo empreendimento.", { locationId: "Localização inválida para este empreendimento." });
   if (l.status !== "ACTIVE" && locationId !== current) throw conflict("INACTIVE", "A localização selecionada está inativa.", { fields: { locationId: "Localização inativa." } });
+}
+
+/** NH03: o sistema do pavimento define o local do componente e precisa ser do mesmo sistema do tipo. */
+async function resolveLocationSystem(ctx: Ctx, projectId: string, typeId: string, input: { locationSystemId: string | null; locationId: string | null }, current?: string | null) {
+  if (!input.locationSystemId) return;
+  const ls = await db.locationSystem.findFirst({ where: { id: input.locationSystemId, organizationId: ctx.organizationId, projectId } });
+  if (!ls) throw invalid("Sistema do pavimento inválido para este empreendimento.", { locationSystemId: "Sistema do pavimento inválido." });
+  if (ls.status !== "ACTIVE" && ls.id !== current) throw conflict("INACTIVE", "O sistema deste pavimento está inativo.", { fields: { locationSystemId: "Sistema inativo neste pavimento." } });
+  const sysId = (await catalogChain(db, ctx, typeId))[0].id;
+  if (sysId !== ls.systemId) throw invalid("O tipo do componente não pertence ao sistema escolhido.", { locationSystemId: "Escolha um sistema compatível com o tipo." });
+  if (input.locationId && input.locationId !== ls.locationId) throw invalid("O local do componente é definido pelo sistema do pavimento.", { locationId: "Local diferente do sistema do pavimento." });
+  input.locationId = ls.locationId;
 }
 
 async function assertTagFree(projectId: string, tag: string | null, exceptId?: string) {
@@ -139,6 +170,7 @@ export async function createComponent(ctx: Ctx, projectId: string, raw: unknown)
   const type = await loadCatalogItem(db, ctx, input.typeId);
   if (type.kind !== "TYPE") throw invalid("Selecione um tipo de componente.", { typeId: "Escolha um tipo de componente do catálogo." });
   if (type.status !== "ACTIVE") throw conflict("INACTIVE", "Este tipo está inativo no catálogo e não aceita novos componentes.", { fields: { typeId: "Tipo inativo." } });
+  await resolveLocationSystem(ctx, projectId, type.id, input);
   const sysId = (await catalogChain(db, ctx, type.id))[0].id;
   const sel = await db.projectSystem.findUnique({ where: { projectId_systemId: { projectId, systemId: sysId } } });
   if (!sel || sel.status !== "ACTIVE")
@@ -164,6 +196,7 @@ export async function updateComponent(ctx: Ctx, id: string, raw: unknown) {
   if (!before) throw notFound("Componente");
   await loadActiveProject(db, ctx, before.projectId);
   if (before.status !== "ACTIVE") throw conflict("INACTIVE", "Componente inativo. Reative-o para editar.");
+  await resolveLocationSystem(ctx, before.projectId, before.typeId, input, before.locationSystemId);
   await validateLocation(ctx, before.projectId, input.locationId, before.locationId);
   if (input.tag !== before.tag) await assertTagFree(before.projectId, input.tag, id);
   const { installedOn, ...rest } = input;

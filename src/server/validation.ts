@@ -14,6 +14,9 @@ import {
   ResponsibleRole,
   UnitType,
   UseType,
+  FieldKind,
+  InterventionProgress,
+  OptionList,
 } from "@prisma/client";
 import { BR_STATES, isValidCNPJ, isValidCPF, normalizeDocument } from "@/lib/document";
 
@@ -248,6 +251,8 @@ const locationBase = z.object({
   areaM2: optArea,
   description: optText(4000),
   unit: unitPayload.nullish().transform((v) => v ?? null),
+  /** Tipo personalizado da organização (lista LOCATION_TYPE); quando informado, locationType vira OTHER. */
+  customTypeId: uuid.nullish().transform((v) => v ?? null),
 });
 
 export const locationCreateSchema = locationBase;
@@ -392,6 +397,8 @@ export const componentSchema = z.object({
   installedOn: optIsoDate,
   description: optText(4000),
   notes: optText(4000),
+  /** NH03: sistema do pavimento onde o componente está; quando informado, define o local. */
+  locationSystemId: uuid.nullish().transform((v) => v ?? null),
 });
 /** O tipo é imutável depois do cadastro. */
 export const componentUpdateSchema = componentSchema.omit({ typeId: true });
@@ -401,6 +408,7 @@ export const componentQuery = z.object({
   systemId: z.string().uuid().optional(),
   typeId: z.string().uuid().optional(),
   locationId: z.string().uuid().optional(),
+  locationSystemId: z.string().uuid().optional(),
   status: statusFilter,
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
@@ -465,3 +473,61 @@ export const classificationSchema = z.object({
   kind: nativeEnum(ClassificationKind, "Selecione a dimensão."),
   description: optText(4000),
 });
+
+// ═════════════ Melhorias (dez/2026) ═════════════
+
+export const optionListSchema = nativeEnum(OptionList, "Lista inválida.");
+export const optionCreateSchema = z.object({ name: reqText(120), code: code.optional() });
+export const optionUpdateSchema = z.object({ name: reqText(120) });
+
+const optUuid = uuid.nullish().transform((v) => v ?? null);
+
+export const interventionSchema = z
+  .object({
+    typeId: uuid,
+    name: reqText(200),
+    description: optText(4000),
+    startDate: optIsoDate,
+    endDate: optIsoDate,
+    progress: nativeEnum(InterventionProgress, "Selecione a situação.").optional().default("PLANNED"),
+    locationId: optUuid,
+    notes: optText(4000),
+    areas: z
+      .array(z.object({ categoryId: uuid, areaM2: optArea, description: optText(1000) }))
+      .max(30, "Máximo de 30 categorias.")
+      .optional()
+      .default([]),
+    componentIds: z.array(uuid).max(300, "Máximo de 300 componentes.").optional().default([]),
+  })
+  .superRefine((v, c) => {
+    if (v.startDate && v.endDate && v.endDate < v.startDate) c.addIssue({ code: "custom", path: ["endDate"], message: "A data de término não pode ser anterior ao início." });
+    const cats = v.areas.map((a) => a.categoryId);
+    if (new Set(cats).size !== cats.length) c.addIssue({ code: "custom", path: ["areas"], message: "Cada categoria só pode aparecer uma vez." });
+  });
+export const interventionQuery = z.object({ status: statusFilter, typeId: z.string().uuid().optional(), componentId: z.string().uuid().optional() });
+
+export const locationSystemSchema = z.object({ systemId: uuid, integratedSystemId: optUuid, notes: optText(2000) });
+export const locationSystemUpdateSchema = z.object({ integratedSystemId: optUuid, notes: optText(2000) });
+export const integratedSystemSchema = z.object({ systemId: uuid, name: reqText(200), description: optText(2000), memberIds: z.array(uuid).max(200).optional().default([]) });
+export const integratedSystemUpdateSchema = z.object({ name: reqText(200), description: optText(2000) });
+
+export const typeFieldSchema = z
+  .object({
+    code,
+    label: reqText(200),
+    kind: nativeEnum(FieldKind, "Selecione o tipo do campo."),
+    unit: optText(30),
+    options: z.array(z.string().trim().min(1, "Opção vazia.").max(100, "Máximo de 100 caracteres.")).max(30, "Máximo de 30 opções.").optional().default([]),
+    required: z.boolean().optional().default(false),
+  })
+  .superRefine((v, c) => {
+    if (v.kind === "SELECT") {
+      if (v.options.length < 2) c.addIssue({ code: "custom", path: ["options"], message: "Informe ao menos duas opções." });
+      else if (new Set(v.options.map((o) => o.toLowerCase())).size !== v.options.length) c.addIssue({ code: "custom", path: ["options"], message: "As opções não podem se repetir." });
+    } else if (v.options.length) c.addIssue({ code: "custom", path: ["options"], message: "Opções só se aplicam a campos de lista." });
+    if (v.kind !== "NUMBER" && v.unit) c.addIssue({ code: "custom", path: ["unit"], message: "Unidade só se aplica a campos numéricos." });
+  });
+
+export const componentParamsSchema = z.object({ params: z.record(z.unknown()) });
+export const exclusionSchema = z.object({ reason: optText(500) });
+export const photoCaptionSchema = optText(300);

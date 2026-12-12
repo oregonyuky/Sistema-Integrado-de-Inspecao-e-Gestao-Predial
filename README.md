@@ -14,13 +14,13 @@ npx prisma generate
 npm run db:migrate              # prisma migrate deploy  (alternativa sem binários do Prisma: npm run db:apply)
 npm run db:seed                 # cria organização + usuário ADMIN a partir de SEED_*
 npm run db:seed:demo            # (opcional) dados de demonstração: "Condomínio Residencial Atenas"
-npm run db:seed:catalog         # (opcional, MOD-02) catálogo inicial genérico; com --demo também seleciona sistemas e cria 2 componentes no ATENAS
+npm run db:seed:catalog         # (opcional, MOD-02) catálogo inicial genérico; com --demo também cria componentes e a árvore NH01–NH05 de exemplo no ATENAS
 npm run dev                     # http://localhost:3000   |   produção: npm run build && npm start
 npm test                        # exige TEST_DATABASE_URL apontando para um banco VAZIO/descartável (é resetado!)
 ```
 Anexos são gravados em `STORAGE_DIR` (fora de `public/`) e só são servidos por `/api/attachments/:id`, autenticado.
 
-> 📖 Guia completo de todas as telas (RF01 + MOD-02): **[README-TELAS.md](README-TELAS.md)**
+> 📖 Guia completo de todas as telas (RF01, MOD-02 e melhorias): **[README-TELAS.md](README-TELAS.md)**
 
 ## Telas do sistema e como funcionam
 
@@ -149,3 +149,48 @@ npm run dev
 - O catálogo é por organização (não há catálogo global compartilhado).
 - O seed do catálogo é genérico; das normas traz só código, título e ano, com a seção "1 – Escopo" como espaço reservado — **a equipe técnica deve cadastrar as seções reais**. Nenhum texto de norma foi transcrito.
 - Sem importação/exportação em massa do catálogo; sem leitor de tela testado; verificado só no Chromium.
+
+---
+
+# Melhorias (dez/2026): tipos de área, intervenções e hierarquia NH01–NH05
+
+Telas explicadas em [README-TELAS.md](README-TELAS.md#parte-3--melhorias-dez2026-tipos-de-área-intervenções-e-hierarquia-nh01nh05). Para atualizar um clone existente:
+```bash
+git pull && npm install && npx prisma generate
+npm run db:migrate        # aplica 3 migrações novas (20261201000000…, …000100_improvements, …000200_improvements_integrity)
+npm run db:seed:catalog   # opcional: acrescenta o sistema estrutural, campos técnicos de exemplo e, com --demo, a árvore NH no ATENAS
+npm run dev
+```
+
+## O que foi feito
+| Etapa | Pedido | Situação |
+|---|---|---|
+| 1 | Tipos de área sem edificação: manter os padrão e permitir "+ Novo tipo" no seletor, válido para toda a organização e para novos empreendimentos | Feito |
+| 2 | Intervenções (Manutenção, Reforma, Demolição, Ampliação + tipos do usuário), com áreas por categoria (coberta, descoberta, subsolo + categorias do usuário) e vínculo com os componentes | Feito |
+| 3 | Árvore NH01 bloco/local › NH02 pavimento › NH03 sistema por pavimento › NH04 tipo › NH05 componente | Feito |
+| 3 | Sistemas de pavimentos diferentes ligados entre si (continuidade) | Feito, como **sistema integrado** |
+| 3 | Parametrização do componente: campos técnicos por tipo, definidos no catálogo (opção A) | Feito |
+| 3 | Parametrização da inspeção: critérios herdados do tipo + critérios próprios + dispensa de critério herdado | Feito |
+| 3 | Fotos de identificação do componente | Feito |
+| — | Registro de inspeção em campo com fotos e anomalias | **Não feito**: depende do módulo de inspeções (RF-035 em diante) |
+
+## Decisões tomadas onde não havia resposta (podem ser revistas)
+- **Intervenção** é um registro próprio (tipo, nome, datas, situação, local opcional), com áreas por categoria e componentes vinculados. Uma reforma na mesma área é outra intervenção.
+- **Continuidade entre pavimentos** usa um "sistema integrado" com nome, que reúne os sistemas de cada pavimento, em vez de ligar pavimento a pavimento.
+- **Critérios por componente**: o componente herda os do tipo e pode ter critérios próprios ou dispensar um herdado.
+- **Tipos de área personalizados** só aparecem em "Nova área sem edificação" (primeiro nível do empreendimento).
+- Sistemas (NH03) podem ser cadastrados em **pavimentos** e em **áreas de primeiro nível** (sem pavimento). Ambientes internos não recebem sistemas.
+- NH01 ganhou os tipos de edificação **Área de lazer** e **Local específico**. Estacionamento já existia.
+
+## Dados existentes
+Nada é apagado nem convertido. Os componentes antigos continuam funcionando sem sistema de pavimento: podem ser ligados depois pela edição ("Pavimento › sistema"). O texto livre "Ampliações" do empreendimento foi mantido.
+
+## Testes executados
+`npm test`: **163 testes passando** (81 RF01 + 51 MOD-02 + 31 das melhorias) contra PostgreSQL real, incluindo gatilhos do banco, permissões e isolamento entre organizações. As 7 migrações foram aplicadas em um banco novo com um usuário **sem** permissão de criar no banco (o mesmo cenário do erro "permissão negada"). A interface foi percorrida por um script Playwright não versionado (Chromium, desktop e 390 px): criar tipo de área, árvore NH, novo componente no sistema, parametrização, critério próprio, foto, campos técnicos, intervenção com áreas e componente, sistemas integrados.
+
+## Limitações das melhorias
+- Não há execução de inspeção: os critérios definem o formulário, mas ainda não há onde responder, registrar anomalias ou fotografar em campo.
+- Fotos ficam em disco local (`STORAGE_DIR`), como os anexos do histórico. Não há miniaturas nem compressão.
+- O componente só tem um local. Uma tubulação que atravessa pavimentos é cadastrada por trecho em cada pavimento, e os trechos são ligados pelo sistema integrado.
+- Ao editar uma intervenção, a lista de áreas e de componentes é regravada inteira. A mudança fica na auditoria, mas a tela não mostra o histórico de cada linha.
+- Os tipos de área personalizados não aparecem dentro de edificações.

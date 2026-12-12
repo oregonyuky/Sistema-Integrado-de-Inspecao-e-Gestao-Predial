@@ -3,12 +3,14 @@ import { useCallback, useMemo, useState } from "react";
 import { api } from "@/ui/api";
 import { useProject } from "@/components/ProjectContext";
 import { BuildingModal, LocationModal, MoveModal } from "@/components/StructureModals";
-import type { B, L, Sel, Target, Tree } from "@/components/structure-types";
+import { AddSystemModal, SystemDetail } from "@/components/TechTreePanels";
+import { ComponentModal } from "@/components/ComponentModal";
+import type { B, L, Sel, Target, TechTree, Tree } from "@/components/structure-types";
 import { Chevron, Empty, ErrorBox, Loading, StatusBadge, TextField, useAction, useCan, useConfirm, useFetch } from "@/ui/kit";
 import { areaClassLabels, buildingTypeLabels, floorKindLabels, locationTypeLabels, unitTypeLabels } from "@/lib/labels";
 import { formatArea } from "@/lib/format";
 
-type Node = { key: string; kind: "b" | "l"; id: string; name: string; code: string; status: "ACTIVE" | "INACTIVE"; type: string; children: Node[] };
+type Node = { key: string; kind: "b" | "l" | "s" | "t" | "c"; id: string; name: string; code: string; status: "ACTIVE" | "INACTIVE"; type: string; nh?: string; children: Node[] };
 
 function Glyph({ type }: { type: string }) {
   const p = { width: 16, height: 16, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.4, strokeLinejoin: "round" as const, "aria-hidden": true };
@@ -16,20 +18,42 @@ function Glyph({ type }: { type: string }) {
     case "BUILDING": return <svg {...p}><path d="M3 14V3h7v11M10 6h3v8M1.5 14h13M5.5 5.5h2M5.5 8h2M5.5 10.5h2" /></svg>;
     case "FLOOR": return <svg {...p}><path d="M2 5l6-3 6 3-6 3zM2 8.5l6 3 6-3M2 11.5l6 3 6-3" /></svg>;
     case "UNIT": return <svg {...p}><path d="M2.5 14V7L8 2.5 13.5 7v7zM6.5 14v-4h3v4" /></svg>;
+    case "SYSTEM": return <svg {...p}><circle cx="8" cy="8" r="5.5" /><path d="M8 2.5v11M2.5 8h11" /></svg>;
+    case "CTYPE": return <svg {...p}><path d="M2.5 4.5L8 2l5.5 2.5v7L8 14l-5.5-2.5zM2.5 4.5L8 7l5.5-2.5M8 7v7" /></svg>;
+    case "COMP": return <svg {...p}><rect x="4" y="4" width="8" height="8" rx="1" /><path d="M6 1.5v2.5M10 1.5v2.5M6 12v2.5M10 12v2.5" /></svg>;
     case "EXTERNAL_AREA": return <svg {...p}><path d="M8 14V8M8 8c-3 0-4-2-4-5 3 0 4 2 4 5zm0 2c0-2 1-3.5 4-3.5 0 2.5-1 3.5-4 3.5z" /></svg>;
     case "TECHNICAL_AREA": return <svg {...p}><circle cx="8" cy="8" r="2.2" /><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M12.6 3.4l-1.4 1.4M4.8 11.2l-1.4 1.4" /></svg>;
     default: return <svg {...p}><rect x="2.5" y="3.5" width="11" height="9" rx="1" /><path d="M2.5 8h11" /></svg>;
   }
 }
 
-function build(tree: Tree, showInactive: boolean): Node[] {
+function build(tree: Tree, tech: TechTree | undefined, showInactive: boolean): Node[] {
   const vis = (st: string) => showInactive || st === "ACTIVE";
   const kids = new Map<string, L[]>();
   for (const l of tree.locations) if (l.parentLocationId) kids.set(l.parentLocationId, [...(kids.get(l.parentLocationId) ?? []), l]);
-  const loc = (l: L): Node => ({ key: `l:${l.id}`, kind: "l", id: l.id, name: l.name, code: l.code, status: l.status, type: l.locationType, children: (kids.get(l.id) ?? []).filter((c) => vis(c.status)).map(loc) });
+  const cat = new Map((tech?.catalog ?? []).map((c) => [c.id, c]));
+  const custom = new Map((tree.customTypes ?? []).map((c) => [c.id, c.name]));
+  // NH03 → NH04 → NH05 dentro de pavimentos e áreas de primeiro nível
+  const systemsOf = (l: L): Node[] => (tech?.locationSystems ?? []).filter((s) => s.locationId === l.id && vis(s.status)).map((s) => {
+    const comps = (tech?.components ?? []).filter((c) => c.locationSystemId === s.id && vis(c.status));
+    const typeIds = [...new Set(comps.map((c) => c.typeId))];
+    return {
+      key: `s:${s.id}`, kind: "s", id: s.id, name: cat.get(s.systemId)?.name ?? "Sistema", code: cat.get(s.systemId)?.code ?? "", status: s.status, type: "SYSTEM", nh: "NH03",
+      children: typeIds.map<Node>((tid) => ({
+        key: `t:${s.id}|${tid}`, kind: "t", id: `${s.id}|${tid}`, name: cat.get(tid)?.name ?? "Tipo", code: cat.get(tid)?.code ?? "", status: "ACTIVE", type: "CTYPE", nh: "NH04",
+        children: comps.filter((c) => c.typeId === tid).map<Node>((c) => ({ key: `c:${c.id}`, kind: "c", id: c.id, name: c.name, code: c.publicCode, status: c.status, type: "COMP", nh: "NH05", children: [] })),
+      })),
+    };
+  });
+  const loc = (l: L): Node => ({
+    key: `l:${l.id}`, kind: "l", id: l.id, name: l.name, code: l.code, status: l.status, type: l.locationType,
+    nh: l.locationType === "FLOOR" ? "NH02" : !l.buildingId && !l.parentLocationId ? "NH01" : undefined,
+    children: [...(l.locationType === "FLOOR" || !l.parentLocationId ? systemsOf(l) : []), ...(kids.get(l.id) ?? []).filter((c) => vis(c.status)).map(loc)],
+    ...(l.customTypeId && custom.has(l.customTypeId) ? { code: `${l.code} · ${custom.get(l.customTypeId)}` } : {}),
+  });
   const roots = (bid: string | null) => tree.locations.filter((l) => !l.parentLocationId && l.buildingId === bid && vis(l.status)).map(loc);
   return [
-    ...tree.buildings.filter((b) => vis(b.status)).map<Node>((b) => ({ key: `b:${b.id}`, kind: "b", id: b.id, name: b.name, code: b.code, status: b.status, type: "BUILDING", children: roots(b.id) })),
+    ...tree.buildings.filter((b) => vis(b.status)).map<Node>((b) => ({ key: `b:${b.id}`, kind: "b", id: b.id, name: b.name, code: b.code, status: b.status, type: "BUILDING", nh: "NH01", children: roots(b.id) })),
     ...roots(null),
   ];
 }
@@ -44,7 +68,11 @@ export default function StructurePage() {
   const { project } = useProject();
   const can = useCan(); const confirm = useConfirm(); const { busy, run } = useAction();
   const editable = can.write && project.status === "ACTIVE";
-  const { data: tree, error, loading, reload } = useFetch<Tree>(`/api/projects/${project.id}/tree`);
+  const { data: tree, error, loading, reload: reloadTree } = useFetch<Tree>(`/api/projects/${project.id}/tree`);
+  const tech = useFetch<TechTree>(`/api/projects/${project.id}/tech-tree`);
+  const reload = useCallback(() => { reloadTree(); tech.reload(); /* eslint-disable-next-line */ }, [reloadTree, tech.reload]);
+  const [sysModal, setSysModal] = useState<L | null>(null);
+  const [compModal, setCompModal] = useState<string | null>(null);
   const [sel, setSel] = useState<Sel>(null);
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [q, setQ] = useState("");
@@ -53,7 +81,7 @@ export default function StructurePage() {
   const [lModal, setLModal] = useState<undefined | { edit: L } | { target: Target; type?: string }>(undefined);
   const [moving, setMoving] = useState<L | undefined>(undefined);
 
-  const nodes = useMemo(() => (tree ? build(tree, showInactive) : []), [tree, showInactive]);
+  const nodes = useMemo(() => (tree ? build(tree, tech.data, showInactive) : []), [tree, tech.data, showInactive]);
   const lById = useMemo(() => new Map((tree?.locations ?? []).map((l) => [l.id, l])), [tree]);
   const bById = useMemo(() => new Map((tree?.buildings ?? []).map((b) => [b.id, b])), [tree]);
 
@@ -77,7 +105,7 @@ export default function StructurePage() {
   const expandAll = () => { const s = new Set<string>(); const w = (n: Node) => { if (n.children.length) s.add(n.key); n.children.forEach(w); }; nodes.forEach(w); setOpen(s); };
   const after = useCallback((s?: Sel) => { if (s) { setSel(s); } reload(); }, [reload]);
 
-  const selected = sel ? (sel.kind === "b" ? bById.get(sel.id) : lById.get(sel.id)) : undefined;
+  const selected = sel ? (sel.kind === "b" ? bById.get(sel.id) : sel.kind === "l" ? lById.get(sel.id) : sel) : undefined;
   const selKey = sel ? `${sel.kind}:${sel.id}` : null;
 
   function ancestors(l: L): string[] { const out: string[] = []; let cur = l.parentLocationId ? lById.get(l.parentLocationId) : undefined; while (cur) { out.unshift(cur.name); cur = cur.parentLocationId ? lById.get(cur.parentLocationId) : undefined; } return out; }
@@ -89,7 +117,7 @@ export default function StructurePage() {
     const hasKids = n.children.length > 0;
     return (
       <li key={n.key} role="none">
-        <div className={`node${n.status === "INACTIVE" ? " off" : ""}`} role="treeitem" tabIndex={0} aria-level={depth + 1} aria-selected={selKey === n.key}
+        <div className={`node${n.status === "INACTIVE" ? " off" : ""}`} data-kind={n.kind} role="treeitem" tabIndex={0} aria-level={depth + 1} aria-selected={selKey === n.key}
           aria-expanded={hasKids ? isOpen : undefined}
           onClick={() => setSel({ kind: n.kind, id: n.id })}
           onKeyDown={(e) => {
@@ -97,6 +125,7 @@ export default function StructurePage() {
             if (e.key === "ArrowRight" && hasKids && !isOpen) toggle(n.key);
             if (e.key === "ArrowLeft" && hasKids && isOpen) toggle(n.key);
           }}>
+          {n.nh && <span className="nh" title={n.nh}>{n.nh}</span>}
           <button type="button" tabIndex={-1} className={`tw${hasKids ? "" : " leaf"}`} data-open={isOpen} aria-label={isOpen ? "Recolher" : "Expandir"} onClick={(e) => { e.stopPropagation(); toggle(n.key); }}><Chevron /></button>
           <span className="gl"><Glyph type={n.type} /></span>
           <span className="lbl"><span className="nm"><Hl text={n.name} q={q.trim()} /></span><span className="cd mono"><Hl text={n.code} q={q.trim()} /></span></span>
@@ -156,7 +185,10 @@ export default function StructurePage() {
         </section>
 
         <aside className="detail" aria-live="polite" aria-label="Detalhes">
-          {!selected ? <p className="muted">Selecione um item da árvore para ver os detalhes e as ações disponíveis.</p> : sel!.kind === "b" ? (() => {
+          {!selected ? <p className="muted">Selecione um item da árvore para ver os detalhes e as ações disponíveis. A árvore segue os níveis NH01 (bloco ou local) › NH02 (pavimento) › NH03 (sistema) › NH04 (tipo) › NH05 (componente).</p>
+          : (sel!.kind === "s" || sel!.kind === "t" || sel!.kind === "c") ? (tech.data ? <SystemDetail sel={sel!} tree={tree} tech={tech.data} projectId={project.id} editable={editable}
+              onChanged={reload} onSelect={setSel} onNewComponent={(lsId) => setCompModal(lsId)} /> : <Loading />)
+          : sel!.kind === "b" ? (() => {
             const b = selected as B;
             const inner = tree.locations.filter((l) => l.buildingId === b.id);
             const floors = inner.filter((l) => l.locationType === "FLOOR");
@@ -190,17 +222,19 @@ export default function StructurePage() {
             return (<>
               <div className="path">{path}</div>
               <h2>{l.name}</h2>
-              <div className="tags"><span className="badge badge-plain mono">{l.code}</span><span className="badge badge-plain">{locationTypeLabels[l.locationType as keyof typeof locationTypeLabels]}</span>
+              <div className="tags"><span className="badge badge-plain mono">{l.code}</span><span className="badge badge-plain">{l.customTypeId ? (tree.customTypes.find((c) => c.id === l.customTypeId)?.name ?? "Tipo personalizado") : locationTypeLabels[l.locationType as keyof typeof locationTypeLabels]}</span>
                 {l.locationType !== "UNIT" && <span className={`badge badge-plain ${l.areaClass === "COMMON" ? "badge-ok" : ""}`}>{areaClassLabels[l.areaClass as keyof typeof areaClassLabels]}</span>}<StatusBadge status={l.status} /></div>
               <dl className="kv">
                 {l.locationType === "FLOOR" && <><dt>Tipo de pavimento</dt><dd>{l.floorKind ? floorKindLabels[l.floorKind as keyof typeof floorKindLabels] : null}</dd><dt>Ordem (nível)</dt><dd>{l.floorOrder}</dd><dt>Cota</dt><dd>{l.elevationM != null ? `${l.elevationM} m` : null}</dd></>}
                 {l.unit && <><dt>Tipo de unidade</dt><dd>{unitTypeLabels[l.unit.unitType as keyof typeof unitTypeLabels]}</dd><dt>Área privativa</dt><dd>{formatArea(l.unit.privateAreaM2)}</dd></>}
                 <dt>Área</dt><dd>{formatArea(l.areaM2)}</dd>
                 <dt>Itens internos</dt><dd>{inner}</dd>
+                {(l.locationType === "FLOOR" || !l.parentLocationId) && <><dt>Sistemas (NH03)</dt><dd>{(tech.data?.locationSystems ?? []).filter((s) => s.locationId === l.id && s.status === "ACTIVE").map((s) => tech.data!.catalog.find((c) => c.id === s.systemId)?.name).join(", ")}</dd></>}
                 <dt>Descrição</dt><dd style={{ whiteSpace: "pre-wrap" }}>{l.description}</dd>
               </dl>
               {editable && <div className="actions">
-                {canAddChild && <button className="btn btn-sm btn-primary" onClick={() => setLModal({ target: rootTarget("child", `em ${l.name}`, l.buildingId, l.id) })}>Adicionar item interno</button>}
+                {canAddChild && (l.locationType === "FLOOR" || !l.parentLocationId) && <button className="btn btn-sm btn-primary" onClick={() => setSysModal(l)}>Adicionar sistema (NH03)</button>}
+                {canAddChild && <button className="btn btn-sm" onClick={() => setLModal({ target: rootTarget("child", `em ${l.name}`, l.buildingId, l.id) })}>Adicionar item interno</button>}
                 {canAddChild && <button className="btn btn-sm" onClick={() => setLModal({ edit: l })}>Editar</button>}
                 {canAddChild && <button className="btn btn-sm" onClick={() => setMoving(l)}>Mover…</button>}
                 <button className="btn btn-sm" disabled={busy} onClick={() => reorder("l", l.id, "up")} aria-label="Mover para cima">↑</button>
@@ -215,6 +249,9 @@ export default function StructurePage() {
       <BuildingModal projectId={project.id} building={bModal} onClose={() => setBModal(undefined)} onSaved={(id) => { setBModal(undefined); after({ kind: "b", id }); }} />
       <LocationModal projectId={project.id} state={lModal} onClose={() => setLModal(undefined)}
         onSaved={(id) => { setLModal(undefined); setOpen((s) => new Set(s).add(sel ? `${sel.kind}:${sel.id}` : "")); after({ kind: "l", id }); }} />
+      <AddSystemModal location={sysModal} tech={tech.data} onClose={() => setSysModal(null)} onSaved={(id) => { setSysModal(null); reload(); setSel({ kind: "s", id }); }} />
+      <ComponentModal projectId={project.id} open={!!compModal} component={null} presetLocationSystemId={compModal} onClose={() => setCompModal(null)}
+        onSaved={(id) => { setCompModal(null); reload(); setSel({ kind: "c", id }); }} />
       <MoveModal tree={tree} item={moving} onClose={() => setMoving(undefined)} onMoved={(id) => { setMoving(undefined); after({ kind: "l", id }); }} />
     </>
   );

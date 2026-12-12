@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, ApiError, qs } from "@/ui/api";
 import { Modal, SelectField, TextArea, TextField, opts, useDebounced, useFetch, useToast } from "@/ui/kit";
-import { catalogKindLabels, criterionResponseLabels } from "@/lib/labels";
+import { catalogKindLabels, criterionResponseLabels, fieldKindLabels } from "@/lib/labels";
 import type { CatItem, Criterion } from "./catalog-types";
 
 const s = (x: unknown) => (x === null || x === undefined ? "" : String(x));
@@ -60,7 +60,7 @@ export function CatalogItemModal({ items, state, onClose, onSaved }: { items: Ca
 }
 
 /* ───────── critério de inspeção ───────── */
-export function CriterionModal({ typeId, state, onClose, onSaved }: { typeId: string; state: Criterion | null | undefined; onClose: () => void; onSaved: () => void }) {
+export function CriterionModal({ typeId, state, onClose, onSaved, createUrl, updateBase }: { typeId: string; state: Criterion | null | undefined; onClose: () => void; onSaved: () => void; createUrl?: string; updateBase?: string }) {
   const open = state !== undefined; const edit = state ?? null; const toast = useToast();
   const [v, setV] = useState<Record<string, string>>({}); const [req, setReq] = useState(true);
   const [errs, setErrs] = useState<Record<string, string>>({}); const [top, setTop] = useState(""); const [busy, setBusy] = useState(false);
@@ -86,7 +86,7 @@ export function CriterionModal({ typeId, state, onClose, onSaved }: { typeId: st
       unit: t === "NUMBER" ? v.unit : null, minValue: t === "NUMBER" ? v.minValue : null, maxValue: t === "NUMBER" ? v.maxValue : null, options: t === "SINGLE_CHOICE" ? options : [],
     };
     try {
-      if (edit) await api(`/api/criteria/${edit.id}`, { method: "PUT", body }); else await api(`/api/catalog/${typeId}/criteria`, { body });
+      if (edit) await api(`${updateBase ?? "/api/criteria"}/${edit.id}`, { method: "PUT", body }); else await api(createUrl ?? `/api/catalog/${typeId}/criteria`, { body });
       toast.ok(edit ? "Critério atualizado." : "Critério adicionado."); onSaved();
     } catch (x) { if (x instanceof ApiError) { setErrs(x.fields); setTop(x.message); } else setTop("Não foi possível salvar."); setBusy(false); }
   }
@@ -141,6 +141,49 @@ export function NormLinkModal({ itemId, open, onClose, onSaved }: { itemId: stri
         )}
       </div>
       <div style={{ marginTop: 12 }}><TextField label="Observação do vínculo" name="notes" value={notes} onChange={setNotes} maxLength={1000} /></div>
+    </Modal>
+  );
+}
+
+/* ───────── campo técnico do tipo (parametrização do componente) ───────── */
+export type TypeField = { id: string; typeId: string; code: string; label: string; kind: keyof typeof fieldKindLabels; unit: string | null; options: string[]; required: boolean; sortOrder: number; status: "ACTIVE" | "INACTIVE" };
+export function TypeFieldModal({ typeId, state, onClose, onSaved }: { typeId: string; state: TypeField | null | undefined; onClose: () => void; onSaved: () => void }) {
+  const open = state !== undefined; const edit = state ?? null; const toast = useToast();
+  const [v, setV] = useState<Record<string, string>>({}); const [req, setReq] = useState(false);
+  const [errs, setErrs] = useState<Record<string, string>>({}); const [top, setTop] = useState(""); const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    setErrs({}); setTop(""); setBusy(false); setReq(edit?.required ?? false);
+    setV({ code: s(edit?.code), label: s(edit?.label), kind: s(edit?.kind) || "TEXT", unit: s(edit?.unit), options: (edit?.options ?? []).join("\n") });
+    /* eslint-disable-next-line */
+  }, [open]);
+  const set = (k: string) => (x: string) => { setV((o) => ({ ...o, [k]: x })); setErrs((o) => ({ ...o, [k]: "" })); };
+  async function submit(ev: React.FormEvent) {
+    ev.preventDefault();
+    const er: Record<string, string> = {};
+    if (!v.code?.trim()) er.code = R; if (!v.label?.trim()) er.label = R;
+    const options = (v.options ?? "").split("\n").map((x) => x.trim()).filter(Boolean);
+    if (v.kind === "SELECT" && options.length < 2) er.options = "Informe ao menos duas opções (uma por linha).";
+    setErrs(er); if (Object.keys(er).length) return setTop("Revise os campos destacados.");
+    setBusy(true); setTop("");
+    const body = { code: v.code, label: v.label, kind: v.kind, required: req, unit: v.kind === "NUMBER" ? v.unit : null, options: v.kind === "SELECT" ? options : [] };
+    try {
+      if (edit) await api(`/api/type-fields/${edit.id}`, { method: "PUT", body }); else await api(`/api/catalog/${typeId}/fields`, { body });
+      toast.ok(edit ? "Campo atualizado." : "Campo adicionado."); onSaved();
+    } catch (x) { if (x instanceof ApiError) { setErrs(x.fields); setTop(x.message); } else setTop("Não foi possível salvar."); setBusy(false); }
+  }
+  return (
+    <Modal open={open} onClose={onClose} title={edit ? "Editar campo técnico" : "Novo campo técnico"} onSubmit={submit}
+      footer={<><button type="button" className="btn" onClick={onClose}>Cancelar</button><button className="btn btn-primary" disabled={busy}>{busy ? "Salvando…" : "Salvar"}</button></>}>
+      {top && <div className="alert alert-bad" role="alert" style={{ marginBottom: 12 }}>{top}</div>}
+      <div className="grid">
+        <div className="c4"><TextField label="Código" name="code" required value={v.code ?? ""} onChange={set("code")} error={errs.code} maxLength={40} autoFocus disabled={!!edit} hint={edit ? "Não pode mudar." : "Ex.: FCK"} /></div>
+        <div className="c8"><TextField label="Nome do campo" name="label" required value={v.label ?? ""} onChange={set("label")} error={errs.label} maxLength={200} hint="Ex.: Seção, Potência, Diâmetro" /></div>
+        <div className="c6"><SelectField label="Tipo de dado" name="kind" required value={v.kind ?? ""} onChange={set("kind")} error={errs.kind} options={opts(fieldKindLabels)} disabled={!!edit} hint={edit ? "Não pode mudar depois de criado." : undefined} /></div>
+        <div className="c6"><label className="checkline" style={{ marginTop: 26 }}><input type="checkbox" checked={req} onChange={(e) => setReq(e.target.checked)} /> Preenchimento obrigatório</label></div>
+        {v.kind === "NUMBER" && <div className="c4"><TextField label="Unidade" name="unit" value={v.unit ?? ""} onChange={set("unit")} error={errs.unit} maxLength={30} hint="Ex.: MPa, cv, m³/h, mm" /></div>}
+        {v.kind === "SELECT" && <div style={{ gridColumn: "span 12" }}><TextArea label="Opções" name="options" required value={v.options ?? ""} onChange={set("options")} error={errs.options} hint="Uma opção por linha (mínimo 2)." /></div>}
+      </div>
     </Modal>
   );
 }
