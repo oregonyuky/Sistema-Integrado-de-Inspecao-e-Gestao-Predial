@@ -1,8 +1,5 @@
 -- MOD-02: Catálogo técnico e sistemas prediais (RF-011 a RF-022). Gerado a partir de prisma/schema.prisma.
 
--- CreateSchema
-CREATE SCHEMA IF NOT EXISTS "public";
-
 -- CreateEnum
 CREATE TYPE "catalog_item_kind" AS ENUM ('SYSTEM', 'SUBSYSTEM', 'TYPE');
 
