@@ -1,14 +1,19 @@
 "use client";
 import React, { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from "react";
 import { api, ApiError } from "./api";
+import { allows, type Module, type Operation, type PermissionSet, type Profile } from "@/lib/permissions";
 
 /* ───────── sessão ───────── */
-export type SessionUser = { id: string; name: string; email: string; role: "ADMIN" | "EDITOR" | "VIEWER"; organization: string; technicalReviewer?: boolean };
+export type SessionUser = {
+  id: string; name: string; email: string; role: "ADMIN" | "EDITOR" | "VIEWER"; organization: string; technicalReviewer?: boolean;
+  profile?: Profile; permissions?: PermissionSet; projectScope?: string[] | null;
+};
 export const SessionCtx = createContext<SessionUser | null>(null);
 export const useSession = () => useContext(SessionCtx)!;
+/** write/admin: papel legado; mod(): permissão do perfil por módulo e operação (MOD-14). */
 export const useCan = () => {
   const u = useSession();
-  return { write: u.role !== "VIEWER", admin: u.role === "ADMIN" };
+  return { write: u.role !== "VIEWER", admin: u.role === "ADMIN", mod: (m: Module, op: Operation = "VIEW") => allows(u.permissions, m, op) };
 };
 
 /* ───────── toasts ───────── */

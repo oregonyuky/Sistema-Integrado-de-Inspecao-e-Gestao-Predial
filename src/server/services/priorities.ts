@@ -8,6 +8,7 @@ import { assessmentSchema, methodologySchema, priorityCriterionSchema, safetyCom
 import { day, ts } from "../serializers";
 import { ensureUuid, loadProject } from "./common";
 import { userNames } from "./campaigns";
+import { notify, occurrenceProject, reviewersFor } from "./users";
 
 /**
  * MOD-06 — RF-069 a RF-076.
@@ -182,6 +183,8 @@ export async function createAssessment(ctx: Ctx, occurrenceId: string, raw: unkn
   return db.$transaction(async (tx) => {
     const a = await tx.priorityAssessment.create({ data: { organizationId: ctx.organizationId, occurrenceId, revision: (existing[0]?.revision ?? 0) + 1, ...data, createdById: ctx.userId, updatedById: ctx.userId } });
     await audit(tx, ctx, "priority_assessment", a.id, "CREATE", { occurrenceId, revision: a.revision, ...v });
+    const op = await occurrenceProject(occurrenceId);
+    if (op) await notify(tx, ctx.organizationId, await reviewersFor(ctx.organizationId, op.projectId, [ctx.userId]), { kind: "VALIDATION", title: `Prioridade ${v.priority} proposta para ${op.code} aguarda validação`, link: `/empreendimentos/${op.projectId}/ocorrencias/${occurrenceId}` });
     return { id: a.id, revision: a.revision };
   });
 }

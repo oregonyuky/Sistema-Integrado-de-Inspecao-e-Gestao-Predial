@@ -3,13 +3,14 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { use } from "react";
 import { ProjectCtx, type ProjectInfo } from "@/components/ProjectContext";
-import { ErrorBox, Loading, StatusBadge, useFetch } from "@/ui/kit";
+import { ErrorBox, Loading, StatusBadge, useCan, useFetch } from "@/ui/kit";
+import type { Module } from "@/lib/permissions";
 
 export default function ProjectLayout({ children, params }: { children: React.ReactNode; params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const path = usePathname();
+  const path = usePathname(); const can = useCan();
   const { data, error, loading, reload } = useFetch<ProjectInfo>(`/api/projects/${id}`);
-  const risks = useFetch<{ id: string }[]>(`/api/projects/${id}/immediate-risks`);
+  const risks = useFetch<{ id: string }[]>(can.mod("ANALISE") ? `/api/projects/${id}/immediate-risks` : null);
   const base = `/empreendimentos/${id}`;
   if (path.endsWith("/editar")) {
     return (
@@ -19,7 +20,8 @@ export default function ProjectLayout({ children, params }: { children: React.Re
       </>
     );
   }
-  const tabs = [[base, "Visão geral"], [`${base}/estrutura`, "Estrutura física"], [`${base}/sistemas`, "Sistemas"], [`${base}/componentes`, "Componentes"], [`${base}/intervencoes`, "Intervenções"], [`${base}/documentos`, "Documentos"], [`${base}/anamnese`, "Anamnese"], [`${base}/avaliacoes`, "Avaliações"], [`${base}/campanhas`, "Campanhas"], [`${base}/ocorrencias`, "Ocorrências"], [`${base}/acoes`, "Plano de ação"], [`${base}/laudos`, "Laudos"], [`${base}/manutencao`, "Manutenção"], [`${base}/reformas`, "Reformas"], [`${base}/responsaveis`, "Responsáveis"], [`${base}/historico`, "Histórico"]];
+  const TABS: [string, string, Module][] = [["", "Visão geral", "CADASTROS"], ["/estrutura", "Estrutura física", "CADASTROS"], ["/sistemas", "Sistemas", "CADASTROS"], ["/componentes", "Componentes", "CADASTROS"], ["/intervencoes", "Intervenções", "CADASTROS"], ["/documentos", "Documentos", "DOCUMENTOS"], ["/anamnese", "Anamnese", "DOCUMENTOS"], ["/avaliacoes", "Avaliações", "DOCUMENTOS"], ["/campanhas", "Campanhas", "CAMPO"], ["/ocorrencias", "Ocorrências", "ANALISE"], ["/acoes", "Plano de ação", "ACOES"], ["/laudos", "Laudos", "LAUDOS"], ["/manutencao", "Manutenção", "MANUTENCAO"], ["/reformas", "Reformas", "REFORMAS"], ["/responsaveis", "Responsáveis", "CADASTROS"], ["/historico", "Histórico", "CADASTROS"]];
+  const tabs = TABS.filter(([, , m]) => can.mod(m)).map(([p, l]) => [base + p, l]);
   return (
     <>
       <nav className="crumbs" aria-label="Você está em"><Link href="/empreendimentos">Empreendimentos</Link> / <span>{data?.name ?? "…"}</span></nav>

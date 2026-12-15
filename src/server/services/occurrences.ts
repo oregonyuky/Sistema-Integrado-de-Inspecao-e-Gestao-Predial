@@ -6,10 +6,9 @@ import { conflict, forbidden, invalid, notFound } from "../errors";
 import { audit, diff } from "../audit";
 import {
   compareQuery, recommendationSchema, scenarioSchema, diagnosisSchema, evidenceSchema, investigationSchema, ncResolveSchema, nonConformitySchema, occurrenceAnalysisSchema, occurrenceDocumentSchema,
-  occurrenceListQuery, reviewSchema, toDate, userCreateSchema, userUpdateSchema,
+  occurrenceListQuery, reviewSchema, toDate, 
 } from "../validation";
 import { day, ts } from "../serializers";
-import { hashPassword } from "../auth/password";
 import { occurrenceProblems } from "@/lib/field";
 import { analysisProblems, diagnosisProblems } from "@/lib/occurrence";
 import { ensureUuid, loadActiveProject, loadProject } from "./common";
@@ -17,6 +16,7 @@ import { ensureDefaults } from "./options";
 import { num, userNames } from "./campaigns";
 import { loadGeometry } from "./field-geometry";
 import { assessmentsOf, communicationsOf } from "./priorities";
+import { notify, occurrenceProject, reviewersFor } from "./users";
 
 /**
  * MOD-05 — RF-054 a RF-068: caracterização e classificação das ocorrências registradas em campo (MOD-04),
@@ -33,7 +33,7 @@ async function loadOcc(ctx: Ctx, id: string, tx: Tx | typeof db = db) {
     where: { id, organizationId: ctx.organizationId },
     include: { record: { include: { campaign: true, component: { select: { id: true, publicCode: true, name: true, tag: true, typeId: true, locationId: true } } } } },
   });
-  if (!o) throw notFound("Ocorrência");
+  if (!o || (ctx.projectScope && !ctx.projectScope.includes(o.record.campaign.projectId))) throw notFound("Ocorrência");
   return o;
 }
 type OccFull = Awaited<ReturnType<typeof loadOcc>>;
@@ -429,6 +429,8 @@ export async function submitDiagnosis(ctx: Ctx, id: string) {
   return db.$transaction(async (tx) => {
     await tx.occurrenceDiagnosis.update({ where: { id }, data: { diagnosisStatus: "IN_REVIEW", submittedById: ctx.userId, submittedAt: new Date(), updatedById: ctx.userId, causeSnapshot, evidenceSnapshot } });
     await audit(tx, ctx, "occurrence_diagnosis", id, "SUBMIT", { revision: d.revision });
+    const op = await occurrenceProject(d.occurrenceId);
+    if (op) await notify(tx, ctx.organizationId, await reviewersFor(ctx.organizationId, op.projectId, [ctx.userId]), { kind: "VALIDATION", title: `Diagnóstico de ${op.code} (rev. ${d.revision}) aguarda validação`, link: `/empreendimentos/${op.projectId}/ocorrencias/${d.occurrenceId}` });
     return { id, diagnosisStatus: "IN_REVIEW" };
   });
 }
@@ -542,55 +544,8 @@ export async function setNonConformityStatus(ctx: Ctx, id: string, status: "ACTI
 
 // ═════════════ Usuários (mínimo): equipe e revisores técnicos (RF-068) ═════════════
 
-const serUser = (u: { id: string; name: string; email: string; role: string; status: string; technicalReviewer: boolean; professionalRegistry: string | null; lastLoginAt: Date | null; createdAt: Date }) => ({
-  id: u.id, name: u.name, email: u.email, role: u.role, status: u.status, technicalReviewer: u.technicalReviewer, professionalRegistry: u.professionalRegistry,
-  lastLoginAt: u.lastLoginAt ? ts(u.lastLoginAt) : null, createdAt: ts(u.createdAt),
-});
-
-export async function adminListUsers(ctx: Ctx) {
-  requireAdmin(ctx);
-  const rows = await db.user.findMany({ where: { organizationId: ctx.organizationId }, orderBy: [{ status: "asc" }, { name: "asc" }] });
-  return rows.map(serUser);
-}
-
-export async function adminCreateUser(ctx: Ctx, raw: unknown) {
-  requireAdmin(ctx);
-  const v = userCreateSchema.parse(raw);
-  if (await db.user.findUnique({ where: { email: v.email } })) throw conflict("DUPLICATE", "Já existe um usuário com este e-mail.", { fields: { email: "E-mail já cadastrado." } });
-  const passwordHash = await hashPassword(v.password);
-  return db.$transaction(async (tx) => {
-    const u = await tx.user.create({ data: { organizationId: ctx.organizationId, name: v.name, email: v.email, role: v.role, passwordHash, technicalReviewer: v.technicalReviewer, professionalRegistry: v.professionalRegistry } });
-    await audit(tx, ctx, "user", u.id, "CREATE", { name: v.name, email: v.email, role: v.role, technicalReviewer: v.technicalReviewer, professionalRegistry: v.professionalRegistry });
-    return serUser(u);
-  });
-}
-
-export async function adminUpdateUser(ctx: Ctx, id: string, raw: unknown) {
-  requireAdmin(ctx);
-  ensureUuid(id, "Usuário");
-  const cur = await db.user.findFirst({ where: { id, organizationId: ctx.organizationId } });
-  if (!cur) throw notFound("Usuário");
-  const v = userUpdateSchema.parse(raw);
-  if (id === ctx.userId && v.role !== "ADMIN") throw conflict("SELF", "Você não pode remover o próprio perfil de administrador.");
-  return db.$transaction(async (tx) => {
-    const u = await tx.user.update({ where: { id }, data: { name: v.name, role: v.role, technicalReviewer: v.technicalReviewer, professionalRegistry: v.professionalRegistry } });
-    await audit(tx, ctx, "user", id, "UPDATE", diff(serUser(cur), serUser(u)));
-    return serUser(u);
-  });
-}
-
-export async function adminSetUserStatus(ctx: Ctx, id: string, status: "ACTIVE" | "INACTIVE") {
-  requireAdmin(ctx);
-  ensureUuid(id, "Usuário");
-  if (id === ctx.userId) throw conflict("SELF", "Você não pode desativar o próprio usuário.");
-  const cur = await db.user.findFirst({ where: { id, organizationId: ctx.organizationId } });
-  if (!cur) throw notFound("Usuário");
-  return db.$transaction(async (tx) => {
-    const u = await tx.user.update({ where: { id }, data: { status } });
-    await audit(tx, ctx, "user", id, status === "ACTIVE" ? "REACTIVATE" : "DEACTIVATE");
-    return serUser(u);
-  });
-}
+// Administração de usuários: ver ./users (MOD-14). Reexportada aqui por compatibilidade.
+export { adminCreateUser, adminListUsers, adminSetUserStatus, adminUpdateUser } from "./users";
 
 // ═════════════ MOD-07: recomendações, cenários, histórico, comparação, pendências ═════════════
 

@@ -12,6 +12,7 @@ import { day, ts } from "../serializers";
 import { readFile, safeFileName, saveFile, validateUpload } from "../storage";
 import { ensureUuid, loadActiveProject, loadProject } from "./common";
 import { userNames } from "./campaigns";
+import { notify, reviewersFor } from "./users";
 
 /**
  * MOD-11 — RF-125 a RF-136: plano de ação.
@@ -430,6 +431,7 @@ export async function requestValidation(ctx: Ctx, id: string) {
   return db.$transaction(async (tx) => {
     await tx.actionItem.update({ where: { id }, data: { validationStatus: "REQUESTED", validationRequestedAt: new Date(), validationRequestedById: ctx.userId, updatedById: ctx.userId } });
     await audit(tx, ctx, "action_item", id, "VALIDATION_REQUEST", { validationStatus: { from: a.validationStatus, to: "REQUESTED" } });
+    await notify(tx, ctx.organizationId, await reviewersFor(ctx.organizationId, a.plan.projectId, [ctx.userId]), { kind: "VALIDATION", title: `Execução da ação ${a.publicCode} aguarda validação`, link: `/empreendimentos/${a.plan.projectId}/acoes/${id}` });
     return { id };
   });
 }

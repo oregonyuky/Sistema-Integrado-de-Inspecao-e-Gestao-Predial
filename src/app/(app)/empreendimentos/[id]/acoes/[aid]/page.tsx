@@ -12,6 +12,7 @@ import {
   ActionStatusBadges, TechPriority, actionStatusLabels, reinspectionBadge, reinspectionLabels, validationBadge, validationLabels, type ActionRow,
 } from "@/components/action-ui";
 import { api, ApiError } from "@/ui/api";
+import { PublicationControl } from "@/components/PublicationControl";
 import { ErrorBox, Loading, TextField, opts, useAction, useCan, useFetch, useSession, useToast } from "@/ui/kit";
 
 type Detail = ActionRow & {
@@ -78,6 +79,7 @@ export default function ActionPage() {
           <ActionStatusBadges a={a} />
           <span className="sub">· plano <b className="mono">{a.plan.publicCode}</b> {a.plan.title}</span>
           {a.status !== "ACTIVE" && <span className="badge badge-off">desativada</span>}
+          {a.status === "ACTIVE" && <span><span className="sub">Portal do cliente: </span><PublicationControl type="ACTION" id={a.id} /></span>}
         </div>
       </div>
 

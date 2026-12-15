@@ -1,4 +1,5 @@
 import { forbidden } from "./errors";
+import type { PermissionSet, Profile } from "@/lib/permissions";
 
 export type Role = "ADMIN" | "EDITOR" | "VIEWER";
 
@@ -7,6 +8,10 @@ export interface Ctx {
   organizationId: string;
   userId: string;
   role: Role;
+  /** MOD-14: perfil, permissões efetivas e empreendimentos liberados (null = todos). Ausentes em contextos internos/testes. */
+  profile?: Profile;
+  permissions?: PermissionSet;
+  projectScope?: string[] | null;
 }
 
 export const canWrite = (ctx: Ctx) => ctx.role === "ADMIN" || ctx.role === "EDITOR";

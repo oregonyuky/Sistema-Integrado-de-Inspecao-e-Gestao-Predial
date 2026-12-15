@@ -9,6 +9,7 @@ import { PriorityBadge, type Prio } from "@/components/PriorityPanels";
 import { REPORT_SECTIONS, responsibilityKinds, revisionStateBadge, revisionStateLabels, type ReportContent } from "@/lib/report";
 import { evaluationKindLabels, anamnesisCategoryLabels } from "@/lib/labels";
 import { api, ApiError } from "@/ui/api";
+import { PublicationControl } from "@/components/PublicationControl";
 import { ErrorBox, Loading, SelectField, TextArea, TextField, opts, useAction, useCan, useFetch, useSession, useToast } from "@/ui/kit";
 
 type Rev = {
@@ -55,7 +56,8 @@ export default function ReportPage() {
               {r.issuedAt && <span className="sub"> · emitida por {r.issuedBy} em {fdt(r.issuedAt)}</span>}
               {r.supersededAt && <span className="sub"> · substituída em {fdt(r.supersededAt)}</span>}
               {r.revisionReason && <div className="sub">Motivo: {r.revisionReason}</div>}
-              {r.contentSha256 && <div className="sub mono" title="Resumo SHA-256 do conteúdo congelado">SHA-256 {r.contentSha256.slice(0, 16)}…</div>}</span>
+              {r.contentSha256 && <div className="sub mono" title="Resumo SHA-256 do conteúdo congelado">SHA-256 {r.contentSha256.slice(0, 16)}…</div>}
+              {r.state === "ISSUED" && <div><span className="sub">Portal do cliente: </span><PublicationControl type="REPORT_REVISION" id={r.id} /></div>}</span>
             <span className="actions">
               <a className="btn btn-sm" href={`/api/report-revisions/${r.id}/export?format=pdf`}>PDF{r.state === "DRAFT" ? " (minuta)" : ""}</a>
               <a className="btn btn-sm" href={`/api/report-revisions/${r.id}/export?format=docx`}>DOCX{r.state === "DRAFT" ? " (minuta)" : ""}</a>

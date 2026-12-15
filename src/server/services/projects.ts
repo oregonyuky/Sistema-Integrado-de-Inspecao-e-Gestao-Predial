@@ -10,7 +10,7 @@ import { ensureUuid, loadProject, pageArgs } from "./common";
 
 export async function listProjects(ctx: Ctx, rawQuery: unknown) {
   const q = projectListQuery.parse(rawQuery ?? {});
-  const where: Prisma.ProjectWhereInput = { organizationId: ctx.organizationId };
+  const where: Prisma.ProjectWhereInput = { organizationId: ctx.organizationId, ...(ctx.projectScope ? { id: { in: ctx.projectScope } } : {}) };
   if (q.status && q.status !== "ALL") where.status = q.status;
   if (q.clientId) where.clientId = q.clientId;
   if (q.projectType) where.projectType = q.projectType;
@@ -44,7 +44,7 @@ export async function getProject(ctx: Ctx, id: string) {
     where: { id, organizationId: ctx.organizationId },
     include: { client: { select: { id: true, name: true, status: true } }, characteristics: true },
   });
-  if (!p) throw notFound("Empreendimento");
+  if (!p || (ctx.projectScope && !ctx.projectScope.includes(p.id))) throw notFound("Empreendimento");
   return {
     ...serializeProject(p),
     client: p.client,

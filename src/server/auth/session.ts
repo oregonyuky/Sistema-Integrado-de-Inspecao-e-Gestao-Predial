@@ -1,5 +1,6 @@
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
+import { accessFor } from "../access";
 import { db } from "../db";
 import type { Ctx } from "../context";
 import { unauthorized } from "../errors";
@@ -36,13 +37,17 @@ export const cookieOptions = () => ({
 });
 
 /** Resolve o contexto a partir do cookie, revalidando usuário e organização no banco a cada requisição. */
-export async function getContext(): Promise<(Ctx & { name: string; email: string; organizationName: string; technicalReviewer: boolean }) | null> {
+export async function getContext(): Promise<(Ctx & { name: string; email: string; organizationName: string; technicalReviewer: boolean; allProjects: boolean }) | null> {
   const store = await cookies();
   const userId = await verifySession(store.get(COOKIE)?.value);
   if (!userId) return null;
   const u = await db.user.findUnique({ where: { id: userId }, include: { organization: true } });
   if (!u || u.status !== "ACTIVE" || u.organization.status !== "ACTIVE") return null;
-  return { organizationId: u.organizationId, userId: u.id, role: u.role, name: u.name, email: u.email, organizationName: u.organization.name, technicalReviewer: u.technicalReviewer };
+  const access = await accessFor(u);
+  return {
+    organizationId: u.organizationId, userId: u.id, role: u.role, name: u.name, email: u.email, organizationName: u.organization.name, technicalReviewer: u.technicalReviewer,
+    profile: u.profile, allProjects: u.allProjects, permissions: access.permissions, projectScope: access.projectScope,
+  };
 }
 
 export async function requireContext() {

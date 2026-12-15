@@ -1,6 +1,6 @@
 # O que cada tela faz
 
-Guia das telas do SIIGP (RF01 e MOD-02 a MOD-11). Todas exigem login. Perfis: **Administrador** (tudo), **Editor** (cadastra e edita; não desativa itens do catálogo) e **Leitor** (somente consulta). Itens nunca são apagados: são **desativados** e continuam consultáveis.
+Guia das telas do SIIGP (RF01, MOD-02 a MOD-11 e MOD-14). Todas exigem login. Perfis: **Administrador** (tudo), **Editor** (cadastra e edita; não desativa itens do catálogo) e **Leitor** (somente consulta). Itens nunca são apagados: são **desativados** e continuam consultáveis.
 
 Menu lateral: Empreendimentos · Clientes · Catálogo técnico · Normas · Manifestações · Tipos de documento · Instrumentos · Prioridade e risco · Modelo de laudo · App de campo · Responsáveis · Usuários (só administrador).
 Abas do empreendimento: Visão geral · Estrutura física · Sistemas · Componentes · Intervenções · Documentos · Anamnese · Avaliações · Campanhas · Ocorrências · Responsáveis · Histórico.
@@ -548,4 +548,84 @@ Fica na aba **Empreendimento › Reformas**.
 - **Registrar entrega** pede a data, quem aceitou, a função e as observações.
 - O aceite fica **bloqueado** enquanto houver etapa abaixo de 100% ou não houver documento de entrega ligado (as built, garantias, manuais, termos).
 - Depois do aceite, a reforma fica **entregue** e não muda mais. **Cancelar** exige motivo.
+
+---
+
+## Parte 12 — Usuários, perfis, permissões e governança (MOD-14)
+
+Usuários de demonstração (mesma senha do administrador). Os dois últimos só acessam o ATENAS:
+
+| E-mail | Perfil |
+|---|---|
+| `revisor.demo@example.com` | Revisor |
+| `inspetor.demo@example.com` | Inspetor |
+| `cliente.demo@example.com` | Cliente |
+
+### Menu › Usuários
+![Usuários](docs/screenshots/mod14-usuarios.png)
+
+| Perfil | O que faz |
+|---|---|
+| **Administrador** | Tudo |
+| **Engenheiro** | Elabora, edita e emite laudos |
+| **Inspetor** | Campo; consulta o resto |
+| **Revisor** | Valida e publica; exige registro CREA/CAU |
+| **Cliente** | Só o portal |
+
+Outras opções do cadastro:
+- **Somente consulta** deixa o usuário só com leitura.
+- **Profissional autorizado** libera a validação técnica: prioridades, diagnósticos, execução de ações e emissão do laudo.
+- **Acessa todos os empreendimentos** ou só os **liberados**. Inspetor e cliente começam sem nenhum liberado. A troca dos empreendimentos liberados fica na auditoria.
+
+### Menu › Permissões
+![Permissões](docs/screenshots/mod14-permissoes.png)
+- A matriz cruza **perfil × módulo** (12 módulos) **× operação** (consultar, incluir e alterar, validar e aprovar, publicar).
+- Cada célula pode ser ligada ou desligada. As que diferem do padrão ficam marcadas com \*, e voltar ao padrão apaga o ajuste.
+- O **bloqueio vale na API**: uma operação proibida responde 403. Um empreendimento não liberado responde 404, como se não existisse.
+
+**Exemplo: o que o inspetor demo enxerga.**
+- No menu, só os módulos que o perfil permite.
+- Só o ATENAS na lista de empreendimentos.
+- No ATENAS, as abas sem Laudos e Reformas:
+
+![Inspetor](docs/screenshots/mod14-inspetor-empreendimentos.png)
+
+### Menu › Tarefas
+![Tarefas](docs/screenshots/mod14-tarefas.png)
+**Nova tarefa** tem estes campos:
+- empreendimento;
+- tipo: inspeção em campo, análise técnica, revisão ou outra;
+- campanha;
+- responsável;
+- prazo e descrição.
+
+A lista de responsáveis mostra **só quem tem acesso ao empreendimento e permissão para aquele tipo de tarefa**, e o banco impede atribuir a quem não tem acesso. O responsável recebe uma **notificação**, conclui a tarefa com uma observação, e quem criou é avisado.
+
+### Notificações e Pendências
+![Notificações](docs/screenshots/mod14-inspetor-notificacoes.png)
+- **Notificações** (o número aparece no menu) avisam sobre:
+  - tarefas atribuídas ou concluídas;
+  - prioridade proposta, diagnóstico enviado ou execução de ação aguardando validação (para os profissionais autorizados);
+  - pedidos e decisões de publicação.
+- **Pendências** junta o que espera por você:
+  - tarefas atrasadas ou vencendo em 7 dias;
+  - validações aguardando;
+  - publicações para aprovar;
+  - ações do plano com prazo vencido.
+
+  Para o revisor, inclui a fila de validação técnica:
+
+  ![Pendências](docs/screenshots/mod14-pendencias.png)
+
+### Publicações ao cliente (revisão e aprovação)
+![Publicações](docs/screenshots/mod14-publicacoes.png)
+- Nas fichas da **ocorrência**, da **ação** e da **revisão emitida do laudo**, o quadro "Portal do cliente" tem o botão **Solicitar publicação**.
+- Quem tem permissão de publicar **aprova** ou **recusa**, e a recusa exige motivo. Quem pediu não aprova o próprio pedido, a não ser o administrador, e isso fica registrado.
+- Uma publicação pode ser **retirada** com motivo.
+- Nada chega ao portal do cliente sem aprovação.
+
+### Menu › Auditoria
+![Auditoria](docs/screenshots/mod14-auditoria.png)
+- Mostra quem fez, quando, em qual registro, a operação e os **valores anteriores e novos**.
+- Filtros: usuário, tipo de registro, período e **só validações e aprovações** (validou, aprovou, devolveu, emitiu, publicou, aceitou).
 

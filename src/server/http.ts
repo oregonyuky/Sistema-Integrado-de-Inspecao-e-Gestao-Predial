@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { AppError, invalid, toAppError } from "./errors";
 import { requireContext } from "./auth/session";
+import { authorizeRoute } from "./access";
 
 type Authed = Awaited<ReturnType<typeof requireContext>>;
 
@@ -34,6 +35,7 @@ export function route<P extends Params = Params>(
     try {
       checkOrigin(req);
       const ctx = await requireContext();
+      await authorizeRoute(req, ctx);
       const params = await rc.params;
       const result = await fn(req, ctx, params);
       if (result instanceof Response) return result;

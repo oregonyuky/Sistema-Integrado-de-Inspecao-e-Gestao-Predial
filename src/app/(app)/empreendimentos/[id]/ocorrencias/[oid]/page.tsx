@@ -7,6 +7,7 @@ import { FormModal, type Field, type FormState } from "@/components/FormModal";
 import { fdt } from "@/components/field-ui";
 import { fdate } from "@/components/doc-ui";
 import { OccurrenceActions } from "@/components/action-ui";
+import { PublicationControl } from "@/components/PublicationControl";
 import { HistoryPanel, PriorityBadge, PrioritySection, RecommendationsSection, ScenarioList, type Assessment, type Prio } from "@/components/PriorityPanels";
 import { ErrorBox, Loading, opts, useAction, useCan, useConfirm, useFetch, useSession } from "@/ui/kit";
 import { distributionLabels, intensityLabels, transcriptLabels } from "@/lib/field";
@@ -120,7 +121,8 @@ export default function OccurrencePage({ params }: { params: Promise<{ oid: stri
               <span>Componente <Link href={`/empreendimentos/${project.id}/componentes/${data.component.id}`}>{data.component.name}</Link> <span className="mono">{data.component.publicCode}</span></span>
               <PriorityBadge p={data.currentPriority} />{data.immediateRisk && <span className="badge badge-bad">Risco imediato</span>}
               {data.maxRisk && <span className={`badge ${riskBadge[data.maxRisk]}`}>Risco {riskLevelLabels[data.maxRisk].toLowerCase()}</span>}
-              {data.status !== "ACTIVE" && <span className="badge badge-off">removida em campo</span>}</div></div>
+              {data.status !== "ACTIVE" && <span className="badge badge-off">removida em campo</span>}</div>
+            {data.status === "ACTIVE" && <div style={{ marginTop: 6 }}><span className="sub">Portal do cliente: </span><PublicationControl type="OCCURRENCE" id={data.id} /></div>}</div>
           {w && <button className="btn" onClick={() => open("Identificação e localização", [
             { name: "title", label: "Título", required: true, maxLength: 200 },
             { name: "manifestationId", label: "Manifestação (catálogo)", kind: "select", options: (mans.data ?? []).map((m) => [m.id, m.name]), span: 6 },

@@ -828,20 +828,28 @@ export const nonConformitySchema = z.object({
 export const ncResolveSchema = z.object({ resolution: reqText(4000) });
 
 // Usuários (mínimo para equipe e revisores técnicos)
+const PROFILE_ENUM = z.enum(["ADMINISTRATOR", "ENGINEER", "INSPECTOR", "REVIEWER", "CLIENT"], { errorMap: () => ({ message: "Selecione o perfil." }) });
+const userBase = {
+  name: reqText(200),
+  /** MOD-14: perfil de acesso. Sem perfil, vale o papel informado (compatibilidade). */
+  profile: PROFILE_ENUM.optional(),
+  role: nativeEnum(UserRole, "Selecione o perfil.").optional(),
+  readOnly: z.boolean().default(false),
+  technicalReviewer: z.boolean().default(false),
+  professionalRegistry: optText(100),
+  allProjects: z.boolean().optional(),
+  projectIds: z.array(uuid).max(1000).optional(),
+};
+const userRefine = (v: { profile?: string; role?: string; technicalReviewer: boolean; professionalRegistry: string | null }, c: z.RefinementCtx) => {
+  if (!v.profile && !v.role) c.addIssue({ code: "custom", path: ["profile"], message: "Selecione o perfil." });
+  if ((v.technicalReviewer || v.profile === "REVIEWER") && !v.professionalRegistry) c.addIssue({ code: "custom", path: ["professionalRegistry"], message: "Informe o registro profissional (CREA/CAU)." });
+};
 export const userCreateSchema = z.object({
-  name: reqText(200),
+  ...userBase,
   email: z.string().trim().toLowerCase().email("E-mail inválido.").max(200),
-  role: nativeEnum(UserRole, "Selecione o perfil."),
   password: z.string().min(12, "A senha inicial deve ter pelo menos 12 caracteres.").max(200),
-  technicalReviewer: z.boolean().default(false),
-  professionalRegistry: optText(100),
-}).superRefine((v, c) => { if (v.technicalReviewer && !v.professionalRegistry) c.addIssue({ code: "custom", path: ["professionalRegistry"], message: "Informe o registro profissional (CREA/CAU)." }); });
-export const userUpdateSchema = z.object({
-  name: reqText(200),
-  role: nativeEnum(UserRole, "Selecione o perfil."),
-  technicalReviewer: z.boolean().default(false),
-  professionalRegistry: optText(100),
-}).superRefine((v, c) => { if (v.technicalReviewer && !v.professionalRegistry) c.addIssue({ code: "custom", path: ["professionalRegistry"], message: "Informe o registro profissional (CREA/CAU)." }); });
+}).superRefine(userRefine);
+export const userUpdateSchema = z.object(userBase).superRefine(userRefine);
 
 // ═════════════ MOD-06/MOD-07: prioridades, risco, recomendações, cenários ═════════════
 

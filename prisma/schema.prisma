@@ -265,6 +265,12 @@ model Organization {
   renovationProgress        RenovationProgress[]
   renovationEvidences       RenovationEvidence[]
 
+  projectMemberships ProjectMembership[]
+  profilePermissions ProfilePermission[]
+  taskAssignments    TaskAssignment[]
+  notifications      Notification[]
+  publications       Publication[]
+
   @@map("organizations")
 }
 
@@ -288,6 +294,13 @@ model User {
   /// RF-068: profissional autorizado a aprovar diagnósticos (com registro CREA/CAU).
   technicalReviewer    Boolean @default(false) @map("technical_reviewer")
   professionalRegistry String? @map("professional_registry")
+
+  /// MOD-14 — RF-152: perfil de acesso; RF-153/158: acesso a todos os empreendimentos ou só aos liberados.
+  profile       AccessProfile       @default(ENGINEER)
+  allProjects   Boolean             @default(true) @map("all_projects")
+  projectAccess ProjectMembership[] @relation("membershipUser")
+  tasksAssigned TaskAssignment[]    @relation("taskAssignee")
+  notifications Notification[]
 
   @@index([organizationId])
   @@map("users")
@@ -380,6 +393,10 @@ model Project {
   maintenancePlans MaintenancePlan[]
 
   renovations Renovation[]
+
+  memberships  ProjectMembership[]
+  tasks        TaskAssignment[]
+  publications Publication[]
 
   @@unique([organizationId, code])
   @@index([organizationId, clientId])
@@ -1695,6 +1712,8 @@ model InspectionCampaign {
   reports Report[]
 
   maintenancePlanRevisions MaintenancePlanRevision[]
+
+  tasks TaskAssignment[]
 
   @@unique([projectId, code])
   @@index([organizationId, projectId])
@@ -3240,4 +3259,161 @@ model RenovationEvidence {
   progress     RenovationProgress @relation(fields: [progressId], references: [id], onDelete: Restrict)
 
   @@map("renovation_evidences")
+}
+
+// ═════════════ MOD-14 — Usuários, perfis, permissões e governança (RF-151 a RF-159) ═════════════
+
+enum AccessProfile {
+  ADMINISTRATOR
+  ENGINEER
+  INSPECTOR
+  REVIEWER
+  CLIENT
+
+  @@map("access_profile")
+}
+
+enum TaskKind {
+  INSPECTION
+  ANALYSIS
+  REVIEW
+  OTHER
+
+  @@map("task_kind")
+}
+
+enum TaskStatus {
+  OPEN
+  DONE
+  CANCELLED
+
+  @@map("task_status")
+}
+
+enum PublicationEntity {
+  OCCURRENCE
+  PHOTO
+  ACTION
+  REPORT_REVISION
+
+  @@map("publication_entity")
+}
+
+enum PublicationState {
+  REQUESTED
+  PUBLISHED
+  REJECTED
+  WITHDRAWN
+
+  @@map("publication_state")
+}
+
+/// RF-153/158: empreendimentos liberados para usuários que não acessam todos.
+model ProjectMembership {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  projectId      String   @map("project_id") @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  createdById    String   @map("created_by_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  project      Project      @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  user         User         @relation("membershipUser", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([projectId, userId])
+  @@index([userId])
+  @@map("project_memberships")
+}
+
+/// RF-153: ajuste da matriz padrão de permissões por perfil, módulo e operação.
+model ProfilePermission {
+  id             String        @id @default(uuid()) @db.Uuid
+  organizationId String        @map("organization_id") @db.Uuid
+  profile        AccessProfile
+  module         String
+  operation      String
+  allowed        Boolean
+  updatedById    String        @map("updated_by_id") @db.Uuid
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, profile, module, operation])
+  @@map("profile_permissions")
+}
+
+/// RF-154: tarefa atribuída a um usuário autorizado.
+model TaskAssignment {
+  id             String     @id @default(uuid()) @db.Uuid
+  seq            Int        @unique @default(autoincrement())
+  publicCode     String     @unique @default("") @map("public_code") // TAR-000001
+  organizationId String     @map("organization_id") @db.Uuid
+  projectId      String     @map("project_id") @db.Uuid
+  campaignId     String?    @map("campaign_id") @db.Uuid
+  assigneeId     String     @map("assignee_id") @db.Uuid
+  kind           TaskKind
+  title          String
+  description    String?
+  dueDate        DateTime?  @map("due_date") @db.Date
+  taskStatus     TaskStatus @default(OPEN) @map("task_status")
+  completionNote String?    @map("completion_note")
+  completedAt    DateTime?  @map("completed_at") @db.Timestamptz(6)
+  createdById    String     @map("created_by_id") @db.Uuid
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  project      Project             @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  campaign     InspectionCampaign? @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  assignee     User                @relation("taskAssignee", fields: [assigneeId], references: [id], onDelete: Restrict)
+
+  @@index([assigneeId, taskStatus])
+  @@index([projectId])
+  @@map("task_assignments")
+}
+
+/// RF-159: notificações internas.
+model Notification {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  kind           String
+  title          String
+  body           String?
+  link           String?
+  readAt         DateTime? @map("read_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, readAt])
+  @@map("notifications")
+}
+
+/// RF-157: revisão e aprovação da publicação de informações ao cliente.
+model Publication {
+  id             String            @id @default(uuid()) @db.Uuid
+  organizationId String            @map("organization_id") @db.Uuid
+  projectId      String            @map("project_id") @db.Uuid
+  entityType     PublicationEntity @map("entity_type")
+  entityId       String            @map("entity_id") @db.Uuid
+  state          PublicationState  @default(REQUESTED)
+  requestNote    String?           @map("request_note")
+  requestedById  String            @map("requested_by_id") @db.Uuid
+  requestedAt    DateTime          @default(now()) @map("requested_at") @db.Timestamptz(6)
+  decidedById    String?           @map("decided_by_id") @db.Uuid
+  decidedAt      DateTime?         @map("decided_at") @db.Timestamptz(6)
+  decisionNote   String?           @map("decision_note")
+  withdrawnById  String?           @map("withdrawn_by_id") @db.Uuid
+  withdrawnAt    DateTime?         @map("withdrawn_at") @db.Timestamptz(6)
+  withdrawReason String?           @map("withdraw_reason")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  project      Project      @relation(fields: [projectId], references: [id], onDelete: Restrict)
+
+  @@index([projectId, entityType, state])
+  @@index([entityId])
+  @@map("publications")
 }

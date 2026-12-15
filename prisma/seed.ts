@@ -48,6 +48,7 @@ async function main() {
     await demoMod03(ctx, existing.id);
     await demoMod04(ctx);
     await demoMod05(ctx, password);
+    await demoMod14(ctx, password);
     return;
   }
   const client = await createClient(ctx, { personType: "LEGAL_ENTITY", name: "Construtora Atenas Ltda", tradeName: "Atenas", document: "11222333000181", email: "contato@atenas.example", city: "São Paulo", state: "SP" });
@@ -87,6 +88,7 @@ async function main() {
   await demoMod03(ctx, project.id);
   await demoMod04(ctx);
   await demoMod05(ctx, password);
+  await demoMod14(ctx, password);
   console.log("Dados de demonstração criados (organização:", org.name + ").");
 }
 
@@ -154,10 +156,23 @@ async function demoMod04(ctx: Ctx) {
   console.log("Instrumentos de demonstração do MOD-04 criados.");
 }
 
+/** MOD-14: um inspetor e um cliente de demonstração, com acesso só ao empreendimento ATENAS. */
+async function demoMod14(ctx: Ctx, password: string) {
+  await db.user.updateMany({ where: { organizationId: ctx.organizationId, email: "revisor.demo@example.com", profile: "ENGINEER" }, data: { profile: "REVIEWER" } });
+  const atenas = await db.project.findFirst({ where: { organizationId: ctx.organizationId, code: "ATENAS" } });
+  if (!atenas) return;
+  for (const [email, name, profile, role] of [["inspetor.demo@example.com", "Inspetor (demonstração)", "INSPECTOR", "EDITOR"], ["cliente.demo@example.com", "Síndica Maria Souza (cliente, demonstração)", "CLIENT", "VIEWER"]] as const) {
+    if (await db.user.findUnique({ where: { email } })) continue;
+    const u = await db.user.create({ data: { organizationId: ctx.organizationId, name, email, passwordHash: await hashPassword(password), role, profile, allProjects: false } });
+    await db.projectMembership.create({ data: { organizationId: ctx.organizationId, projectId: atenas.id, userId: u.id, createdById: ctx.userId } });
+    console.log(`Usuário de demonstração criado: ${email} (${profile}, só ATENAS; mesma senha do administrador).`);
+  }
+}
+
 /** MOD-05: um revisor técnico de demonstração (a aprovação exige alguém diferente de quem enviou o diagnóstico). */
 async function demoMod05(ctx: Ctx, password: string) {
   const email = "revisor.demo@example.com";
   if (await db.user.findUnique({ where: { email } })) return;
-  await db.user.create({ data: { organizationId: ctx.organizationId, name: "Revisora técnica (demonstração)", email, passwordHash: await hashPassword(password), role: "EDITOR", technicalReviewer: true, professionalRegistry: "CREA-DEMO 000000" } });
+  await db.user.create({ data: { organizationId: ctx.organizationId, name: "Revisora técnica (demonstração)", email, passwordHash: await hashPassword(password), role: "EDITOR", profile: "REVIEWER", technicalReviewer: true, professionalRegistry: "CREA-DEMO 000000" } });
   console.log(`Revisor técnico de demonstração criado: ${email} (mesma senha do administrador). Desative-o fora de demonstrações.`);
 }

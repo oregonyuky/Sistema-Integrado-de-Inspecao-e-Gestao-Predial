@@ -7,7 +7,8 @@ export type Db = PrismaClient | Tx;
 
 export async function loadProject(db: Db, ctx: Ctx, projectId: string) {
   const p = await db.project.findFirst({ where: { id: projectId, organizationId: ctx.organizationId } });
-  if (!p) throw notFound("Empreendimento");
+  // RF-158: usuário com acesso só aos empreendimentos liberados não enxerga os demais.
+  if (!p || (ctx.projectScope && !ctx.projectScope.includes(p.id))) throw notFound("Empreendimento");
   return p;
 }
 

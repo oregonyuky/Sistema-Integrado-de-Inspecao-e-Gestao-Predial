@@ -20,7 +20,7 @@ npm test                        # exige TEST_DATABASE_URL apontando para um banc
 ```
 Anexos são gravados em `STORAGE_DIR` (fora de `public/`) e só são servidos por `/api/attachments/:id`, autenticado.
 
-> 📖 Guia completo de todas as telas (RF01, MOD-02, melhorias e MOD-03 a MOD-11): **[README-TELAS.md](README-TELAS.md)**
+> 📖 Guia completo de todas as telas (RF01, MOD-02, melhorias, MOD-03 a MOD-11 e MOD-14): **[README-TELAS.md](README-TELAS.md)**
 
 ## Telas do sistema e como funcionam
 
@@ -904,4 +904,88 @@ Sem erros de página e sem rolagem horizontal a 390 px.
 - Não há gráfico de Gantt: o cronograma é uma tabela.
 - Os documentos precisam ser enviados antes, na aba Documentos.
 - A reforma entregue **não é lançada automaticamente** no histórico de intervenções do MOD-02.
+
+---
+
+# MOD-14 — Usuários, perfis, permissões e governança
+
+Telas explicadas em [README-TELAS.md](README-TELAS.md#parte-12--usuários-perfis-permissões-e-governança-mod-14). Para atualizar um clone existente:
+```bash
+git pull && npm install && npx prisma generate
+npm run db:migrate        # 2 migrações novas: 20270201000000_access_control e 20270201000100_access_control_integrity
+npm run build && npm start
+npm run db:seed -- --demo # opcional: cria inspetor.demo e cliente.demo (só ATENAS) e marca revisor.demo como Revisor
+```
+> **Usuários existentes:** a migração dá o perfil **Administrador** a quem já era administrador e **Engenheiro** aos demais. Quem era "consulta" continua só com leitura, e todos continuam vendo todos os empreendimentos. Ajuste os perfis em **Usuários** depois de atualizar.
+
+## Situação dos requisitos
+| RF | Requisito | Situação |
+|---|---|---|
+| RF-151 | Cadastro de usuários | Implementado (criar, editar, desativar; senha inicial definida pelo administrador). **Não há troca de senha pelo próprio usuário nem recuperação por e-mail** |
+| RF-152 | Perfis administrador, engenheiro, inspetor, revisor e cliente | Implementado. O perfil define o papel de operação, e o banco garante a coerência: o revisor exige registro profissional e o cliente nunca valida |
+| RF-153 | Permissões por organização, empreendimento, módulo e operação | Implementado: a matriz padrão por perfil × 12 módulos × 4 operações pode ser ajustada pela organização. **O bloqueio é central na API**: cada rota é classificada por módulo e operação; para quem só acessa os empreendimentos liberados, a rota é resolvida até o empreendimento e o acesso negado responde 404. Rotas sem classificação de empreendimento são **bloqueadas** para esses usuários |
+| RF-154 | Atribuição de tarefas | Implementado (TAR-000001, tipo, campanha, prazo; responsável com acesso e permissão, também garantido no banco; notificação e conclusão) |
+| RF-155 | Identificação de autores e validadores | Implementado: cada validação, aprovação, emissão, publicação e aceite registra quem fez e quando. A auditoria filtra **só validações e aprovações** |
+| RF-156 | Auditoria | Implementado (tela de auditoria com autor, hora, registro e valores anteriores e novos, com filtros) |
+| RF-157 | Revisão, aprovação e publicação | Implementado: a **publicação ao cliente** (ocorrência, foto, ação, laudo emitido) passa por pedido, aprovação ou recusa com motivo e retirada com motivo. Quem pede não aprova (salvo o administrador, registrado), e o banco impede alterar uma aprovação. As revisões técnicas continuam nos módulos (prioridade, diagnóstico, ação, laudo) |
+| RF-158 | Multiempreendimento com isolamento | Implementado (todos os empreendimentos ou só os liberados; listagens, serviços e API filtram) |
+| RF-159 | Notificações internas | Implementado: notificações na tela (tarefa, pedidos de validação, publicação) e Pendências calculadas na hora (prazos, validações, ações vencidas). **Não envia e-mail nem push** |
+
+## Regras garantidas também no banco de dados
+- Perfil e papel coerentes: o administrador tem o papel de administração, e o cliente é sempre só consulta.
+- Revisor com registro profissional. Cliente nunca é revisor técnico.
+- O cliente nunca recebe permissão em módulos internos, e o perfil Administrador não tem ajustes.
+- Tarefa atribuída só a quem enxerga o empreendimento e não é cliente.
+- Notificação só muda a leitura.
+- Uma publicação pedida ou vigente por item.
+- Recusa e retirada exigem motivo. A aprovação registrada não muda, e uma decisão encerrada não volta.
+- Tarefas e publicações não são apagadas.
+
+## Tabelas e API
+5 tabelas novas: `project_memberships`, `profile_permissions`, `task_assignments`, `notifications` e `publications`. A tabela `users` ganhou `profile` e `all_projects`. 14 rotas novas:
+- `/api/access-control/permissions`, `/api/audit-log`;
+- `/api/tasks` (+ `assignable`, `:id/status`);
+- `/api/notifications` (+ `read`), `/api/pending` (+ `validations`);
+- `/api/publications` (+ `state`, `:id/approve`, `:id/reject`, `:id/withdraw`).
+
+`/api/auth/me` passou a devolver o perfil, as permissões e os empreendimentos liberados.
+
+## Testes executados
+`npm test`: **274 testes passando**, dos quais 8 são do MOD-14. Eles cobrem:
+- matriz padrão e efeito do "somente consulta" e da marca de profissional autorizado;
+- classificação das rotas;
+- os 5 perfis, inclusive a coerência perfil/papel e revisor com registro conferidos no banco;
+- mudança de empreendimentos liberados registrada na auditoria;
+- **isolamento**: listagem, ficha e ocorrência de outro empreendimento dão 404, e o bloqueio na API foi conferido assim:
+  - inspetor registra em campo, mas não altera a análise nem vê laudos;
+  - rota sem mapa de empreendimento é bloqueada;
+  - cliente bloqueado nos módulos internos;
+  - "consulta" sem escrita;
+- ajuste da matriz e volta ao padrão; cliente nunca recebe módulo interno (serviço e banco);
+- tarefas: quem pode receber, recusa no serviço e no banco, notificação, prazo vencido nas pendências, conclusão;
+- publicação: pedido, recusa sem motivo, aprovação, aprovação imutável, item duplicado, retirada, quem pediu não aprova, aprovação pelo administrador;
+- auditoria com autor, hora e valores, e filtro de validações.
+
+`tsc` e `next build` passaram sem erros. As 26 migrações foram aplicadas em um banco novo, com o seed rodado duas vezes.
+
+**Teste no navegador:**
+1. Abri as telas de usuários e permissões.
+2. Criei uma tarefa para o inspetor. A lista de responsáveis mostrou só o administrador e o inspetor; o revisor ficou de fora porque não tem permissão de campo.
+3. Pedi a publicação da OCR-000001.
+4. Entrei como inspetor:
+   - viu só o ATENAS e as abas permitidas, e recebeu a notificação;
+   - a API respondeu **404** para outro empreendimento, **403** para laudos, **403** para alterar a análise e **403** para a administração.
+5. Como revisora, abri as pendências e aprovei a publicação.
+6. Abri a auditoria com o filtro de validações.
+7. Entrei como cliente: foi direto para `/portal`, e a API interna respondeu **403**.
+
+Sem erros de página e sem rolagem horizontal a 390 px.
+
+## Limitações do MOD-14
+- Não há troca nem recuperação de senha pelo próprio usuário, nem autenticação em dois fatores.
+- Notificações só aparecem na tela: não há e-mail nem push.
+- A matriz é por perfil, não por usuário. O acesso por empreendimento é por usuário.
+- Para quem acessa todos os empreendimentos, as rotas sem classificação seguem só as verificações de cada serviço (todas já exigem a organização).
+- Os vínculos de empreendimento são removidos sem guardar uma cópia; o histórico fica na auditoria.
+- Por enquanto, `/portal` é só uma página de destino para o cliente. O portal completo entra no MOD-13.
 

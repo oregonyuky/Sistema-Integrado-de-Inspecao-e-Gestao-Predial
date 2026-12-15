@@ -109,7 +109,7 @@ export async function setInstrumentStatus(ctx: Ctx, id: string, status: "ACTIVE"
 export async function loadCampaign(ctx: Ctx, id: string, tx: Tx | typeof db = db) {
   ensureUuid(id, "Campanha");
   const c = await tx.inspectionCampaign.findFirst({ where: { id, organizationId: ctx.organizationId } });
-  if (!c) throw notFound("Campanha");
+  if (!c || (ctx.projectScope && !ctx.projectScope.includes(c.projectId))) throw notFound("Campanha");
   return c;
 }
 
