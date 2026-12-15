@@ -20,7 +20,7 @@ npm test                        # exige TEST_DATABASE_URL apontando para um banc
 ```
 Anexos são gravados em `STORAGE_DIR` (fora de `public/`) e só são servidos por `/api/attachments/:id`, autenticado.
 
-> 📖 Guia completo de todas as telas (RF01, MOD-02, melhorias e MOD-03 a MOD-07): **[README-TELAS.md](README-TELAS.md)**
+> 📖 Guia completo de todas as telas (RF01, MOD-02, melhorias, MOD-03 a MOD-07 e MOD-11): **[README-TELAS.md](README-TELAS.md)**
 
 ## Telas do sistema e como funcionam
 
@@ -582,4 +582,83 @@ Sem erros de página. Central e ficha sem rolagem horizontal a 390 px.
 - Na comparação, a correspondência entre ocorrências de campanhas diferentes é manual.
 - A metodologia auxiliar usa sempre o produto dos dois eixos (não há fórmulas como a do GUT com três fatores).
 - O formulário de comunicação imediata pede a data e a hora em texto (AAAA-MM-DDTHH:MM), já preenchidas com o momento atual.
+
+---
+
+# MOD-11 — Plano de ação e gestão de ocorrências
+
+Telas explicadas em [README-TELAS.md](README-TELAS.md#parte-8--plano-de-ação-mod-11). Para atualizar um clone existente:
+```bash
+git pull && npm install && npx prisma generate
+npm run db:migrate        # 2 migrações novas: 20270110000000_action_plan e 20270110000100_action_plan_integrity
+npm run build && npm start
+```
+
+## Situação dos requisitos
+| RF | Requisito | Situação |
+|---|---|---|
+| RF-125 | Gerar plano a partir de recomendações e ocorrências | Implementado. O plano e as ações são criados em uma única operação, e nada é criado se faltar prazo ou responsável |
+| RF-126 | Ação individualizada | Implementado (ACT-000001, imutável, ligada à ocorrência e, se houver, à recomendação) |
+| RF-127 | Responsável pela execução | Implementado (cadastro de Responsáveis, precisa estar ativo). Trocar o responsável exige motivo |
+| RF-128 | Prazo de conclusão | Implementado (obrigatório, com indicação de atraso). Trocar o prazo exige motivo |
+| RF-129 | Prioridade técnica sem confundir com status gerencial | Implementado. A prioridade é lida da ocorrência (validada no MOD-06) e mostrada em coluna própria. A ação não guarda uma cópia dela |
+| RF-130 | Justificativa | Implementado (obrigatória, também no banco) |
+| RF-131 | Pendente, em andamento, concluída e bloqueada | Implementado. O bloqueio exige motivo |
+| RF-132 | Evidências de execução | Implementado (descrição e arquivo opcional, guardado com SHA-256. A evidência pode ser ocultada, não apagada) |
+| RF-133 | Validação por usuário autorizado | Implementado: aprovação ou devolução por **revisor técnico** (a marca definida pelo administrador). Os perfis formais do RF-153 chegam no MOD-14 |
+| RF-134 | Reinspeção | Implementado (data, resultado, observações e campanha opcional; só pode ser acrescentada) |
+| RF-135 | Encerramento com validação | Implementado: **uma ação que exige validação não é encerrada sem aprovação registrada**. Isso vale no serviço e em um CHECK do banco. Encerrar também exige evidência |
+| RF-136 | Histórico da ação | Implementado (cada mudança com autor, hora, valor anterior e novo, e o motivo quando há) |
+
+## Regras garantidas também no banco de dados
+- Códigos PLA e ACT imutáveis.
+- Justificativa obrigatória e motivo de bloqueio obrigatório.
+- A ação só fica **concluída com a aprovação registrada**, quando exige validação.
+- Só um revisor técnico ativo da organização aprova ou devolve. Uma aprovação não pode ser desfeita.
+- A exigência de validação não pode ser retirada depois que a validação é pedida.
+- **Ação concluída não muda** (só pode ser desativada).
+- A ocorrência precisa ser do empreendimento do plano, e a recomendação precisa ser da ocorrência.
+- Evidências não mudam e reinspeções só podem ser acrescentadas.
+- Nenhum desses registros pode ser apagado.
+
+## Tabelas e API
+4 tabelas novas: `action_plans`, `action_items`, `action_evidences` e `action_reinspections`. 21 rotas novas:
+- `/api/projects/:id/action-plans` (GET e POST, este gera o plano), `/api/projects/:id/action-sources`, `/api/projects/:id/actions` (filtros);
+- `/api/action-plans/:id` (+ `actions`, `deactivate`, `reactivate`);
+- `/api/actions/:id` (+ `status`, `evidences`, `request-validation`, `review`, `reinspections`, `history`, `deactivate`, `reactivate`);
+- `/api/action-evidences/:id` (arquivo, + `deactivate`, `reactivate`);
+- `/api/occurrences/:id/actions`.
+
+## Testes executados
+`npm test`: **247 testes passando** contra PostgreSQL real, dos quais 8 são do MOD-11. Eles cobrem:
+- geração do plano (com recusa total quando falta prazo ou responsável);
+- ação avulsa com campos obrigatórios;
+- recomendação de outra ocorrência recusada;
+- prioridade técnica separada da situação, filtros e atraso;
+- transições de situação e bloqueio com motivo;
+- arquivo de evidência válido e arquivo falso recusado;
+- validação só pelo revisor, devolução com motivo e novo pedido;
+- **encerramento bloqueado sem aprovação, no serviço e no banco**;
+- ação concluída imutável;
+- reinspeção;
+- histórico com responsável, prazo e motivo;
+- isolamento entre organizações e entre empreendimentos.
+
+`tsc --noEmit` e `next build` passaram sem erros. As 18 migrações foram aplicadas em um banco novo, com o seed de demonstração rodado duas vezes.
+
+**Teste no navegador** (Chromium via Playwright, script não versionado):
+1. Criei um plano com REC-000001 e OCR-000002. A tela recusou por falta de prazo para OCR-000002 e aceitou depois que preenchi o prazo padrão.
+2. Iniciei a ação. Concluir foi recusado sem evidência e, depois de anexar uma foto, recusado de novo por falta de aprovação.
+3. Pedi a validação. A revisora aprovou, e a ação foi concluída com uma observação.
+4. Registrei a reinspeção.
+5. Bloqueei a outra ação com motivo e mudei o prazo com motivo, e conferi o histórico.
+6. Conferi o quadro de ações na ficha da ocorrência.
+
+Sem erros de página. Lista e ficha sem rolagem horizontal a 390 px.
+
+## Limitações do MOD-11
+- "Usuário autorizado" é o revisor técnico. Perfis e permissões por módulo e operação chegam no MOD-14.
+- O responsável é um cadastro de pessoa ou empresa (Responsáveis), não um usuário do sistema. Não há aviso por e-mail ao responsável.
+- A reinspeção é um registro na própria ação. Ela não cria uma nova ocorrência nem se liga automaticamente a um registro do app de campo.
+- O arquivo de evidência segue o armazenamento atual (pasta `storage/` no `main`; banco de dados na branch Render).
 

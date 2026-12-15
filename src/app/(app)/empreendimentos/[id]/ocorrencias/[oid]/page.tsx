@@ -6,6 +6,7 @@ import { useProject } from "@/components/ProjectContext";
 import { FormModal, type Field, type FormState } from "@/components/FormModal";
 import { fdt } from "@/components/field-ui";
 import { fdate } from "@/components/doc-ui";
+import { OccurrenceActions } from "@/components/action-ui";
 import { HistoryPanel, PriorityBadge, PrioritySection, RecommendationsSection, ScenarioList, type Assessment, type Prio } from "@/components/PriorityPanels";
 import { ErrorBox, Loading, opts, useAction, useCan, useConfirm, useFetch, useSession } from "@/ui/kit";
 import { distributionLabels, intensityLabels, transcriptLabels } from "@/lib/field";
@@ -293,6 +294,7 @@ export default function OccurrencePage({ params }: { params: Promise<{ oid: stri
       </section>
 
       <RecommendationsSection occurrenceId={oid} items={data.recommendations} writable={w} reload={reload} />
+      <OccurrenceActions projectId={project.id} occurrenceId={oid} />
       <HistoryPanel occurrenceId={oid} />
 
       {modal && <FormModal title={modal.title} fields={modal.fields} state={modal.state} okMsg={modal.ok} wide

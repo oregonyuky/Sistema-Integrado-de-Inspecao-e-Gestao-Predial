@@ -238,6 +238,11 @@ model Organization {
   technicalRecommendations TechnicalRecommendation[]
   diagnosisScenarios       DiagnosisScenario[]
 
+  actionPlans         ActionPlan[]
+  actionItems         ActionItem[]
+  actionEvidences     ActionEvidence[]
+  actionReinspections ActionReinspection[]
+
   @@map("organizations")
 }
 
@@ -345,6 +350,8 @@ model Project {
   campaigns InspectionCampaign[]
 
   nonConformities DocumentNonConformity[]
+
+  actionPlans ActionPlan[]
 
   @@unique([organizationId, code])
   @@index([organizationId, clientId])
@@ -515,6 +522,8 @@ model ProjectResponsible {
   organization     Organization                   @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   assignments      ProjectResponsibleAssignment[]
   anamnesisEntries AnamnesisEntry[]
+
+  actions ActionItem[]
 
   @@index([organizationId, name])
   @@index([organizationId, status])
@@ -1634,6 +1643,9 @@ model InspectionCampaign {
 
   nonConformities DocumentNonConformity[]
 
+  actionPlans         ActionPlan[]
+  actionReinspections ActionReinspection[]
+
   @@unique([projectId, code])
   @@index([organizationId, projectId])
   @@map("inspection_campaigns")
@@ -1829,6 +1841,8 @@ model FieldOccurrence {
   priorityAssessments  PriorityAssessment[]
   safetyCommunications SafetyCommunication[]
   recommendations      TechnicalRecommendation[]
+
+  actions ActionItem[]
 
   @@index([recordId])
   @@map("field_occurrences")
@@ -2484,6 +2498,8 @@ model TechnicalRecommendation {
   organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   occurrence   FieldOccurrence @relation(fields: [occurrenceId], references: [id], onDelete: Restrict)
 
+  actions ActionItem[]
+
   @@index([occurrenceId])
   @@map("technical_recommendations")
 }
@@ -2508,4 +2524,140 @@ model DiagnosisScenario {
 
   @@index([diagnosisId])
   @@map("diagnosis_scenarios")
+}
+
+// ═════════════ MOD-11 — Plano de ação (RF-125 a RF-136) ═════════════
+
+enum ActionStatus {
+  PENDING
+  IN_PROGRESS
+  BLOCKED
+  DONE
+}
+
+enum ActionValidationStatus {
+  NOT_REQUESTED
+  REQUESTED
+  APPROVED
+  REJECTED
+}
+
+enum ReinspectionResult {
+  RESOLVED
+  PARTIAL
+  NOT_RESOLVED
+}
+
+/// RF-125: plano de ação do empreendimento, gerado a partir de recomendações e ocorrências.
+model ActionPlan {
+  id             String       @id @default(uuid()) @db.Uuid
+  seq            Int          @unique @default(autoincrement())
+  publicCode     String       @unique @default("") @map("public_code") // PLA-000001
+  organizationId String       @map("organization_id") @db.Uuid
+  projectId      String       @map("project_id") @db.Uuid
+  campaignId     String?      @map("campaign_id") @db.Uuid
+  title          String
+  objective      String?
+  status         RecordStatus @default(ACTIVE)
+  createdById    String       @map("created_by_id") @db.Uuid
+  updatedById    String       @map("updated_by_id") @db.Uuid
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  project      Project             @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  campaign     InspectionCampaign? @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  actions      ActionItem[]
+
+  @@index([projectId])
+  @@map("action_plans")
+}
+
+/// RF-126 a RF-136: ação individualizada (ACT-000001).
+model ActionItem {
+  id                      String                 @id @default(uuid()) @db.Uuid
+  seq                     Int                    @unique @default(autoincrement())
+  publicCode              String                 @unique @default("") @map("public_code") // ACT-000001
+  organizationId          String                 @map("organization_id") @db.Uuid
+  planId                  String                 @map("plan_id") @db.Uuid
+  occurrenceId            String                 @map("occurrence_id") @db.Uuid
+  recommendationId        String?                @map("recommendation_id") @db.Uuid
+  title                   String
+  description             String?
+  justification           String
+  acceptanceCriteria      String?                @map("acceptance_criteria")
+  responsibleId           String                 @map("responsible_id") @db.Uuid
+  dueDate                 DateTime               @map("due_date") @db.Date
+  executionStatus         ActionStatus           @default(PENDING) @map("execution_status")
+  blockedReason           String?                @map("blocked_reason")
+  startedAt               DateTime?              @map("started_at") @db.Timestamptz(6)
+  completedAt             DateTime?              @map("completed_at") @db.Timestamptz(6)
+  completionNote          String?                @map("completion_note")
+  requiresValidation      Boolean                @default(true) @map("requires_validation")
+  validationStatus        ActionValidationStatus @default(NOT_REQUESTED) @map("validation_status")
+  validationRequestedAt   DateTime?              @map("validation_requested_at") @db.Timestamptz(6)
+  validationRequestedById String?                @map("validation_requested_by_id") @db.Uuid
+  validatedById           String?                @map("validated_by_id") @db.Uuid
+  validatedAt             DateTime?              @map("validated_at") @db.Timestamptz(6)
+  validationNote          String?                @map("validation_note")
+  status                  RecordStatus           @default(ACTIVE)
+  createdById             String                 @map("created_by_id") @db.Uuid
+  updatedById             String                 @map("updated_by_id") @db.Uuid
+  createdAt               DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization   Organization             @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  plan           ActionPlan               @relation(fields: [planId], references: [id], onDelete: Restrict)
+  occurrence     FieldOccurrence          @relation(fields: [occurrenceId], references: [id], onDelete: Restrict)
+  recommendation TechnicalRecommendation? @relation(fields: [recommendationId], references: [id], onDelete: Restrict)
+  responsible    ProjectResponsible       @relation(fields: [responsibleId], references: [id], onDelete: Restrict)
+  evidences      ActionEvidence[]
+  reinspections  ActionReinspection[]
+
+  @@index([planId])
+  @@index([occurrenceId])
+  @@index([organizationId, executionStatus, dueDate])
+  @@map("action_items")
+}
+
+/// RF-132: comprovação da execução (texto e, opcionalmente, arquivo).
+model ActionEvidence {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  actionId       String       @map("action_id") @db.Uuid
+  description    String
+  fileName       String?      @map("file_name")
+  mimeType       String?      @map("mime_type")
+  sizeBytes      Int?         @map("size_bytes")
+  sha256         String?      @db.VarChar(64)
+  storageKey     String?      @unique @map("storage_key")
+  status         RecordStatus @default(ACTIVE)
+  createdById    String       @map("created_by_id") @db.Uuid
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  action       ActionItem   @relation(fields: [actionId], references: [id], onDelete: Restrict)
+
+  @@index([actionId])
+  @@map("action_evidences")
+}
+
+/// RF-134: verificação após a intervenção.
+model ActionReinspection {
+  id             String             @id @default(uuid()) @db.Uuid
+  organizationId String             @map("organization_id") @db.Uuid
+  actionId       String             @map("action_id") @db.Uuid
+  campaignId     String?            @map("campaign_id") @db.Uuid
+  inspectedOn    DateTime           @map("inspected_on") @db.Date
+  result         ReinspectionResult
+  notes          String
+  createdById    String             @map("created_by_id") @db.Uuid
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  action       ActionItem          @relation(fields: [actionId], references: [id], onDelete: Restrict)
+  campaign     InspectionCampaign? @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+
+  @@index([actionId])
+  @@map("action_reinspections")
 }

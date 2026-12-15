@@ -908,3 +908,56 @@ export const scenarioSchema = z.object({
   basis: reqText(4000),
 });
 export const compareQuery = z.object({ a: uuid, b: uuid });
+
+// ═════════════ MOD-11 — Plano de ação ═════════════
+
+const optUuid11 = uuid.nullish().or(z.literal("")).transform((v) => (v ? v : null));
+const uuidList = z.array(uuid).max(500).default([]);
+
+export const actionPlanSchema = z.object({
+  title: reqText(200),
+  objective: optText(4000),
+  campaignId: optUuid11,
+});
+/** RF-125: gera o plano a partir das recomendações e ocorrências escolhidas. Valores padrão completam o que a origem não tem. */
+export const actionPlanGenerateSchema = actionPlanSchema.extend({
+  recommendationIds: uuidList,
+  occurrenceIds: uuidList,
+  defaultResponsibleId: optUuid11,
+  defaultDueDate: optIsoDate,
+});
+export const actionSchema = z.object({
+  occurrenceId: uuid,
+  recommendationId: optUuid11,
+  title: reqText(200),
+  description: optText(4000),
+  justification: reqText(4000),
+  acceptanceCriteria: optText(4000),
+  responsibleId: uuid,
+  dueDate: isoDate,
+  requiresValidation: z.boolean().default(true),
+});
+export const actionUpdateSchema = actionSchema.omit({ occurrenceId: true, recommendationId: true }).extend({
+  changeReason: optText(1000),
+});
+export const actionStatusSchema = z.object({
+  status: z.enum(["PENDING", "IN_PROGRESS", "BLOCKED", "DONE"], { errorMap: () => ({ message: "Situação inválida." }) }),
+  reason: optText(2000),
+});
+export const actionReviewSchema = z.object({
+  decision: z.enum(["APPROVE", "REJECT"], { errorMap: () => ({ message: "Escolha aprovar ou devolver." }) }),
+  note: optText(4000),
+});
+export const reinspectionSchema = z.object({
+  inspectedOn: isoDate,
+  result: z.enum(["RESOLVED", "PARTIAL", "NOT_RESOLVED"], { errorMap: () => ({ message: "Selecione o resultado." }) }),
+  notes: reqText(4000),
+  campaignId: optUuid11,
+});
+export const actionListQuery = z.object({
+  status: z.enum(["PENDING", "IN_PROGRESS", "BLOCKED", "DONE", "OPEN"]).optional().catch(undefined),
+  overdue: z.literal("1").optional().catch(undefined),
+  priority: z.enum(["P1", "P2", "P3", "NONE"]).optional().catch(undefined),
+  responsibleId: uuid.optional().catch(undefined),
+  planId: uuid.optional().catch(undefined),
+});

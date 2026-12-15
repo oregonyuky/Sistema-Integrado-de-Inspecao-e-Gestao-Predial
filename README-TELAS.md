@@ -1,6 +1,6 @@
 # O que cada tela faz
 
-Guia das telas do SIIGP (RF01 e MOD-02 a MOD-07). Todas exigem login. Perfis: **Administrador** (tudo), **Editor** (cadastra e edita; não desativa itens do catálogo) e **Leitor** (somente consulta). Itens nunca são apagados: são **desativados** e continuam consultáveis.
+Guia das telas do SIIGP (RF01, MOD-02 a MOD-07 e MOD-11). Todas exigem login. Perfis: **Administrador** (tudo), **Editor** (cadastra e edita; não desativa itens do catálogo) e **Leitor** (somente consulta). Itens nunca são apagados: são **desativados** e continuam consultáveis.
 
 Menu lateral: Empreendimentos · Clientes · Catálogo técnico · Normas · Manifestações · Tipos de documento · Instrumentos · Prioridade e risco · App de campo · Responsáveis · Usuários (só administrador).
 Abas do empreendimento: Visão geral · Estrutura física · Sistemas · Componentes · Intervenções · Documentos · Anamnese · Avaliações · Campanhas · Ocorrências · Responsáveis · Histórico.
@@ -370,4 +370,48 @@ O administrador edita os **critérios de P1, P2 e P3**, que podem ser ligados a 
 - faixas do resultado.
 
 A matriz é mostrada como tabela. Mudar uma metodologia não altera as avaliações já feitas.
+
+---
+
+## Parte 8 — Plano de ação (MOD-11)
+
+Fica na aba **Empreendimento › Plano de ação**.
+
+### Criar um plano a partir das recomendações e ocorrências
+![Novo plano](docs/screenshots/mod11-novo-plano.png)
+- **Novo plano de ação** lista as ocorrências do empreendimento, que podem ser filtradas por campanha. Cada uma mostra a prioridade técnica e as **recomendações (REC-…)**. Marque o que deve virar ação: cada recomendação marcada vira uma ação, e "Tratar a ocorrência" cria uma ação para a ocorrência sem recomendação.
+  - O que já tem ação aberta aparece marcado como **"já em ACT-…"**.
+- **Prazo:** cada ação usa o prazo sugerido da recomendação. Se ele não existir, usa o prazo da prioridade da ocorrência e, por último, o **prazo padrão**.
+- **Responsável:** todas as ações recebem o responsável escolhido no plano, que pode ser trocado depois em cada ação.
+- Se faltar algo, **nenhuma ação é criada** e a mensagem diz qual item está sem prazo.
+- O plano recebe o código **PLA-000001** e cada ação recebe o código **ACT-000001**.
+
+### Acompanhamento
+![Lista de ações](docs/screenshots/mod11-lista-final.png)
+- Números do empreendimento: planos, ações, concluídas e atrasadas. Cada plano mostra quantas ações há em cada situação.
+- Filtros por **situação** (abertas, pendente, em andamento, bloqueada, concluída), **prioridade técnica**, **responsável** e **só atrasadas**. "Filtrar" no plano mostra só as ações dele.
+- A coluna **Prioridade técnica** vem da ocorrência, validada no MOD-06, e a coluna **Situação** mostra o andamento da ação. São informações separadas: concluir uma ação não muda a prioridade, e reclassificar a ocorrência não muda a situação.
+- **Nova ação** no plano cria uma ação avulsa com estes dados:
+  - ocorrência e, se houver, recomendação, que precisa ser dessa ocorrência;
+  - justificativa, responsável e prazo, todos obrigatórios;
+  - critério de aceitação.
+
+### Ficha da ação
+![Ação](docs/screenshots/mod11-acao.png)
+- **Iniciar → Pedir validação técnica → (revisor) Validar execução → Concluir.**
+- **Bloquear** exige o motivo, que aparece em destaque. **Retomar** volta a ação para em andamento.
+- **Evidências:** cada uma tem descrição e, opcionalmente, um arquivo (foto, PDF, planilha…). Imagens aparecem em miniatura. Uma evidência não é apagada: só pode ser ocultada, e não pode ser ocultada enquanto a validação estiver pendente.
+- **Validação técnica:** só um **revisor técnico** aprova a execução ou a devolve com motivo. Uma execução devolvida volta para correção, e depois a validação pode ser pedida de novo.
+- **Concluir** fica **bloqueado** sem evidência e, quando a ação exige validação, sem a aprovação. Por padrão toda ação exige validação, e só o administrador pode retirar essa exigência antes do pedido.
+
+  ![Conclusão bloqueada](docs/screenshots/mod11-conclusao-bloqueada.png)
+- **Registrar reinspeção:** data, resultado (resolvido, resolvido em parte ou não resolvido), o que foi verificado e a campanha, se houver. Fica disponível depois que a validação é pedida ou a ação é concluída.
+- **Editar:** se a mudança for no **prazo ou no responsável**, a tela pede o motivo.
+- **Histórico da ação:** tudo o que mudou, com o autor, a hora e o valor anterior e o novo:
+
+  ![Histórico](docs/screenshots/mod11-historico.png)
+
+Na ficha da **ocorrência**, o quadro **"Ações do plano"** mostra as ações ligadas a ela e a situação de cada uma. A tela funciona no celular:
+
+![Celular](docs/screenshots/mod11-mobile.png)
 
