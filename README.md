@@ -1061,3 +1061,72 @@ git pull && npm install && npx prisma generate && npm run db:migrate && npm run 
 - A solicitação aceita um arquivo (foto ou PDF). Ela não cria a ocorrência sozinha: a equipe registra no app de campo.
 - O relatório gerencial é gerado na hora e não fica guardado (o controle de versões de relatórios entra no MOD-15).
 
+---
+
+# MOD-15 — Relatórios, exportação e integração
+
+Telas em [README-TELAS.md](README-TELAS.md#parte-15--exportação-importação-versões-e-integração-mod-15). Há **2 migrações novas** (`20270210000000_exports_integration` e `..._integrity`) e **2 dependências novas** (`exceljs` e `jszip`). Para atualizar:
+```bash
+git pull && npm install && npx prisma generate && npm run db:migrate && npm run build && npm start
+```
+
+## Situação dos requisitos
+| RF | Requisito | Situação |
+|---|---|---|
+| RF-160 | Exportação Excel de ocorrências, componentes e indicadores autorizados | Implementado: `GET /api/projects/{id}/exports/spreadsheet?campaignId=` com as abas Ocorrências, Ações, Componentes e Indicadores; cada aba só entra se o perfil puder consultar o módulo. No portal, a planilha tem só o que foi publicado |
+| RF-161 | Relatórios técnicos e gerenciais em PDF | Implementado: relatório técnico (ocorrências com fotos e ações) e gerencial (indicadores e prazos). Os laudos do MOD-08 continuam com seu próprio PDF |
+| RF-162 | Documentos editáveis em DOCX | Implementado: cada emissão gera também o DOCX do mesmo conteúdo |
+| RF-163 | Fotos organizadas por ocorrência | Implementado: ZIP com uma pasta por ocorrência e `indice.csv` com o SHA-256 de cada foto |
+| RF-164 | Dados estruturados autorizados | Implementado: JSON (`siigp.project-export/1`) por seção autorizada |
+| RF-165 | API autenticada (evolutivo) | Implementado: chave de API (`Authorization: Bearer`). Ela só consulta, com as permissões e empreendimentos do usuário, pode vencer e pode ser revogada. O banco guarda só o hash |
+| RF-166 | Backup e restauração controlada | Implementado por linha de comando: `npm run backup` e `npm run restore`, com conferência de integridade. Veja abaixo |
+| RF-167 | Importação com validação e relatório de erros | Implementado para componentes e intervenções (CSV ou XLSX): conferência sem gravar; depois, só as linhas válidas são gravadas, uma a uma, pelas regras da tela |
+| RF-168 | Controle de versões de documentos e relatórios | Implementado: as versões de documentos (MOD-03) e as revisões de laudos (MOD-08) continuam preservadas. Os relatórios emitidos agora são versões numeradas e imutáveis, com SHA-256 conferido no download. Há uma página com o histórico de versões |
+
+## Cópia de segurança (RF-166)
+```bash
+npm run backup                                   # gera backups/siigp-AAAAMMDD-HHMMSS.zip (banco + anexos)
+npm run backup -- --verify backups/arquivo.zip   # confere o arquivo sem restaurar
+# Restauração: num banco VAZIO, com as mesmas migrações
+DATABASE_URL=postgresql://.../banco_novo npm run db:apply
+npm run restore -- --file backups/arquivo.zip --target-url postgresql://.../banco_novo --target-storage ./storage-novo --confirm
+```
+- **O que vai na cópia:** um instantâneo consistente de todas as tabelas, os valores das sequências, os anexos e um manifesto.
+- **O que o manifesto guarda:** as migrações, o número de linhas e o SHA-256 de cada parte, e uma impressão digital do conteúdo de cada tabela calculada pelo PostgreSQL.
+- **A restauração recusa** se a cópia estiver adulterada, se o banco ou a pasta de destino não estiverem vazios, ou se as migrações forem diferentes.
+- **Como os dados entram:** numa única transação. Os gatilhos de regra ficam desligados só durante a carga; chaves estrangeiras, unicidades e CHECKs continuam valendo.
+- **Antes de confirmar:** o número de linhas e a impressão digital de cada tabela são conferidos de novo. Se algo não bater, nada é gravado. Os anexos são conferidos pelo SHA-256 depois de gravados.
+- **Requisito:** o usuário do banco de destino precisa ser dono das tabelas, ou seja, quem aplicou as migrações.
+
+## Regras garantidas também no banco de dados
+- **Relatório emitido:** o número da versão é dado pelo banco, em sequência por empreendimento e tipo. A versão não pode ser alterada nem apagada.
+- **Chave de API:** guarda só o hash, não pode ser apagada, e uma chave revogada não volta a valer. Nome, dono, hash e validade não mudam.
+
+## Testes executados
+`npm test`: **292 testes passando**, dos quais 9 são do MOD-15. Eles conferem:
+- **Planilha:** conteúdo das abas e indicadores; aba omitida para perfil sem acesso; 404 fora do escopo; 403 do cliente na rota interna; planilha do portal só com o publicado.
+- **Fotos e dados:** ZIP de fotos com pastas, índice e bytes idênticos; JSON por seção.
+- **Relatórios emitidos:** versões v1, v2 e v1 (por tipo), PDF e DOCX com o conteúdo esperado; o banco bloqueia alteração e exclusão; arquivo adulterado no armazenamento é recusado; permissões para emitir.
+- **Histórico de versões.**
+- **Importação:** 8 linhas, das quais 5 inválidas e 1 recusada ao gravar, com só 2 criadas; arquivo com colunas erradas não grava nada; XLSX de intervenções com componentes por código e local ambíguo.
+- **Chaves de API:** hash, revogação, vencimento e travas do banco.
+- **Backup:** gera a cópia do banco de teste, detecta adulteração, recusa restaurar sem migrações, restaura num banco novo com todas as tabelas conferidas, gatilhos religados e sequências corretas, e recusa restaurar num banco que já tem dados.
+
+`tsc` e `next build` passaram. As migrações e o seed foram aplicados num banco vazio (o seed rodou duas vezes sem duplicar). O backup do banco de desenvolvimento (106 tabelas, 799 linhas, 37 anexos) foi restaurado num banco novo com tudo conferido.
+
+No navegador:
+- O administrador baixou a planilha, o ZIP de fotos e o JSON do ATENAS.
+- Emitiu o relatório técnico v1 e o gerencial v1 e v2, e baixou os PDFs.
+- Importou um CSV com 6 linhas: 2 criadas, 4 apontadas com o motivo.
+- Criou uma chave de API, que funcionou em GET (200, inclusive a planilha), foi recusada em POST (403) e parou de valer depois de revogada (401).
+- A chave do inspetor recebeu 404 em outro empreendimento e 403 nos relatórios emitidos.
+- O cliente baixou a planilha do portal e recebeu 403 na exportação interna.
+- A 390 px não houve rolagem horizontal e não houve erros de página.
+
+## Limitações do MOD-15
+- A importação cobre componentes e intervenções. Clientes, empreendimentos e estrutura física ainda são cadastrados pela tela.
+- **Backup e restauração só pela linha de comando** (não há tela): a cópia contém o banco inteiro, de todas as organizações, por isso é tarefa do operador do servidor. No plano gratuito do branch `Render`, os anexos ficam no banco (`STORAGE_DRIVER=database`) e entram na cópia como tabela; esse branch não recebeu o MOD-15.
+- O arquivo de cópia é montado em memória. Para bases muito grandes, use também o backup nativo do PostgreSQL (`pg_dump`) e o do provedor.
+- As chaves de API são só de consulta. Não há limite de requisições por chave além do limite geral do servidor.
+- O relatório técnico inclui até 4 fotos JPEG/PNG por ocorrência.
+

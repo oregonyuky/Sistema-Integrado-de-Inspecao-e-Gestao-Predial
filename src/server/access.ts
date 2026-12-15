@@ -78,6 +78,7 @@ const ENTITY_PROJECT: Record<string, string> = {
   "renovation-evidences": `SELECT r."project_id" AS p FROM "renovation_evidences" e JOIN "renovation_progress" x ON x."id" = e."progress_id" JOIN "renovations" r ON r."id" = x."renovation_id" WHERE e."id" = $1`,
   tasks: `SELECT "project_id" AS p FROM "task_assignments" WHERE "id" = $1`,
   publications: `SELECT "project_id" AS p FROM "publications" WHERE "id" = $1`,
+  "generated-reports": `SELECT "project_id" AS p FROM "generated_reports" WHERE "id" = $1`,
 };
 /** Rotas de referência da organização (sem empreendimento) que usuários com escopo restrito podem acessar, se o perfil permitir. */
 const ORG_LEVEL = new Set(["CATALOGO", "TAREFAS", "PORTAL"]);

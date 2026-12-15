@@ -36,7 +36,7 @@ function PortalProject() {
   return (
     <div className="stack">
       <div className="pagehead"><div><h1>{d.project.name}</h1><p className="meta">{d.project.client} · {d.project.address}</p></div>
-        <span className="actions"><a className="btn" href={`/api/portal/projects/${pid}/report?format=pdf`}>Relatório gerencial (PDF)</a><a className="btn btn-quiet" href={`/api/portal/projects/${pid}/report?format=docx`}>DOCX</a></span></div>
+        <span className="actions"><a className="btn" href={`/api/portal/projects/${pid}/report?format=pdf`}>Relatório gerencial (PDF)</a><a className="btn btn-quiet" href={`/api/portal/projects/${pid}/report?format=docx`}>DOCX</a><a className="btn btn-quiet" href={`/api/portal/projects/${pid}/spreadsheet`}>Planilha (Excel)</a></span></div>
       <div className="tabs" role="tablist">{TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => router.replace(`/portal/${pid}?aba=${k}`)}>{l}</button>)}</div>
       {tab === "resumo" && <Summary d={d} pid={pid} />}
       {tab === "ocorrencias" && <Occurrences pid={pid} inspections={d.inspections} />}

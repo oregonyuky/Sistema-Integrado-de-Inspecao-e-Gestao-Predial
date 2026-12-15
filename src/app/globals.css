@@ -282,6 +282,8 @@ ul.tree ul { margin-left: 15px; border-left: 1px solid var(--rule); padding-left
   table.stack td::before { content: attr(data-label); color: var(--ink-3); font-size: 0.8rem; text-align: left; flex: none; }
   table.stack td.first { display: block; text-align: left; padding-bottom: 6px; }
   table.stack td.first::before { display: none; }
+  table.stack td.wide { display: block; text-align: left; overflow-wrap: anywhere; }
+  table.stack td.wide::before { display: block; }
   table.stack td.acts { justify-content: flex-start; padding-top: 8px; }
   table.stack td.acts::before { display: none; }
   table.stack .rowact { justify-content: flex-start; }

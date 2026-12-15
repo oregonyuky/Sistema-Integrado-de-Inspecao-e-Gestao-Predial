@@ -35,6 +35,8 @@ export function route<P extends Params = Params>(
     try {
       checkOrigin(req);
       const ctx = await requireContext();
+      // RF-165: a chave de API só consulta.
+      if (ctx.viaToken && !["GET", "HEAD"].includes(req.method)) throw new AppError(403, "FORBIDDEN", "A chave de API permite apenas consultas (GET).");
       await authorizeRoute(req, ctx);
       const params = await rc.params;
       const result = await fn(req, ctx, params);

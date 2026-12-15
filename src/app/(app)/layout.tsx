@@ -26,6 +26,7 @@ const NAV: { href: string; label: string; mod: Module; op?: Operation }[] = [
   { href: "/usuarios", label: "Usuários", mod: "USUARIOS", op: "EDIT" },
   { href: "/permissoes", label: "Permissões", mod: "USUARIOS", op: "EDIT" },
   { href: "/auditoria", label: "Auditoria", mod: "USUARIOS", op: "EDIT" },
+  { href: "/integracao", label: "Integração (API)", mod: "CADASTROS" },
 ];
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
