@@ -961,3 +961,32 @@ export const actionListQuery = z.object({
   responsibleId: uuid.optional().catch(undefined),
   planId: uuid.optional().catch(undefined),
 });
+
+// ═════════════ MOD-08 — Laudo ═════════════
+
+const SECTION_KEYS = ["identificacao", "caracterizacao", "metodologia", "documentacao", "anamnese", "escopo", "ocorrencias", "classificacao", "recomendacoes", "avaliacoes", "conclusao", "limitacoes", "responsabilidade"] as const;
+export const reportTemplateVersionSchema = z.object({
+  name: reqText(200),
+  changeNote: reqText(1000),
+  sections: z.array(z.object({ key: z.enum(SECTION_KEYS), title: reqText(200), intro: optText(4000) })).min(1).max(SECTION_KEYS.length)
+    .refine((a) => new Set(a.map((s) => s.key)).size === a.length, "Seção repetida."),
+});
+export const reportCreateSchema = z.object({ campaignId: uuid, title: reqText(300) });
+const uuidArr = z.array(uuid).max(2000);
+export const reportRevisionSchema = z.object({
+  title: reqText(300).optional(),
+  templateId: uuid,
+  buildingDescription: optText(20000),
+  methodology: optText(20000),
+  procedures: optText(20000),
+  conclusion: optText(20000),
+  limitations: optText(20000),
+  technicalLeadId: optUuid11,
+  responsibilityKind: z.enum(["ART", "RRT", "TRT"]).nullish().or(z.literal("")).transform((v) => (v ? v : null)),
+  responsibilityNumber: optText(60),
+  occurrenceIds: uuidArr,
+  photoIds: uuidArr,
+  anamnesisIds: uuidArr,
+  evaluationIds: uuidArr,
+});
+export const reportNewRevisionSchema = z.object({ reason: reqText(2000) });

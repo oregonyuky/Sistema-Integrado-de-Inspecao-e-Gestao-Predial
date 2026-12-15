@@ -1,8 +1,8 @@
 # O que cada tela faz
 
-Guia das telas do SIIGP (RF01, MOD-02 a MOD-07 e MOD-11). Todas exigem login. Perfis: **Administrador** (tudo), **Editor** (cadastra e edita; não desativa itens do catálogo) e **Leitor** (somente consulta). Itens nunca são apagados: são **desativados** e continuam consultáveis.
+Guia das telas do SIIGP (RF01, MOD-02 a MOD-08 e MOD-11). Todas exigem login. Perfis: **Administrador** (tudo), **Editor** (cadastra e edita; não desativa itens do catálogo) e **Leitor** (somente consulta). Itens nunca são apagados: são **desativados** e continuam consultáveis.
 
-Menu lateral: Empreendimentos · Clientes · Catálogo técnico · Normas · Manifestações · Tipos de documento · Instrumentos · Prioridade e risco · App de campo · Responsáveis · Usuários (só administrador).
+Menu lateral: Empreendimentos · Clientes · Catálogo técnico · Normas · Manifestações · Tipos de documento · Instrumentos · Prioridade e risco · Modelo de laudo · App de campo · Responsáveis · Usuários (só administrador).
 Abas do empreendimento: Visão geral · Estrutura física · Sistemas · Componentes · Intervenções · Documentos · Anamnese · Avaliações · Campanhas · Ocorrências · Responsáveis · Histórico.
 
 ---
@@ -414,4 +414,58 @@ Fica na aba **Empreendimento › Plano de ação**.
 Na ficha da **ocorrência**, o quadro **"Ações do plano"** mostra as ações ligadas a ela e a situação de cada uma. A tela funciona no celular:
 
 ![Celular](docs/screenshots/mod11-mobile.png)
+
+---
+
+## Parte 9 — Laudo de inspeção predial (MOD-08)
+
+### Empreendimento › Laudos
+![Lista](docs/screenshots/mod08-lista.png)
+**Novo laudo** cria um laudo a partir de uma campanha. O laudo recebe o código **LAU-000001** e começa na **revisão 0, em elaboração**. Na lista aparecem a revisão vigente, com os botões PDF e DOCX, e a revisão em elaboração.
+
+### Elaborar a revisão
+![Editor](docs/screenshots/mod08-editor.png)
+- O laudo segue o modelo escolhido e é **montado a partir dos dados do sistema**:
+  - contratante e empreendimento;
+  - áreas, idade, tipologia, blocos e sistemas;
+  - datas, equipe, escopo e instrumentos da campanha;
+  - checklist de documentos e análises;
+  - itens inspecionados e não inspecionados, com o motivo;
+  - ocorrências com causa, riscos, prioridade **validada** e diagnóstico **aprovado**;
+  - recomendações e avaliações de manutenção e uso.
+- **O profissional escreve:**
+  - a caracterização técnica;
+  - a metodologia (já vem com um texto padrão, que pode ser editado);
+  - os procedimentos;
+  - a **conclusão**;
+  - as **limitações**.
+- **Seleção:** a revisão já começa com todas as ocorrências da campanha (com as fotos ligadas a elas), toda a anamnese e as avaliações finalizadas. Basta desmarcar o que não deve entrar e escolher as fotos uma a uma.
+- **Ressalvas automáticas:** o sistema acrescenta ao laudo, sozinho:
+  - itens sem acesso, parciais ou não vistoriados;
+  - documentos indisponíveis ou não recebidos;
+  - ocorrências sem prioridade validada ou sem diagnóstico aprovado;
+  - as limitações dos diagnósticos e das avaliações.
+
+  O quadro **Conferência da minuta** mostra o que vai entrar.
+- **Responsável técnico:** só aparecem usuários com registro profissional. Também é preciso informar o tipo de documento (**ART, RRT ou TRT**) e o número.
+- **PDF (minuta)** e **DOCX (minuta)** baixam a revisão em elaboração. A minuta sai marcada com "MINUTA" e sem validade técnica.
+
+### Emitir
+![Emitido](docs/screenshots/mod08-emitido.png)
+- Só o **responsável técnico indicado** emite, com o próprio login. Para os outros usuários o botão fica desabilitado.
+- A emissão fica bloqueada se faltar a conclusão, a metodologia, o responsável ou a ART/RRT, ou se houver avaliação em rascunho na seleção.
+- Na emissão, o conteúdo completo é **congelado** na revisão e recebe um resumo SHA-256. Daí em diante, o PDF e o DOCX daquela revisão saem sempre desse conteúdo, mesmo que os registros mudem depois.
+
+Páginas do PDF e do DOCX gerados. O DOCX aparece aqui aberto no LibreOffice, e há exemplos em [docs/exemplos](docs/exemplos):
+
+![PDF](docs/screenshots/mod08-pdf-paginas.png)
+![DOCX](docs/screenshots/mod08-docx-paginas.png)
+
+### Revisões
+![Revisões](docs/screenshots/mod08-revisoes.png)
+**Nova revisão** pede o motivo e abre a revisão seguinte, já preenchida com os textos da revisão vigente. A revisão emitida continua valendo até a nova ser emitida, e então passa a **substituída**. Revisões emitidas ou substituídas não mudam, e o PDF e o DOCX delas continuam disponíveis.
+
+### Menu › Modelo de laudo
+![Modelo](docs/screenshots/mod08-modelo.png)
+O modelo tem **13 seções fixas**, de Identificação a Responsabilidade técnica. O administrador muda o título e o texto de abertura de cada seção em **Criar nova versão**, que também pede o motivo da mudança. As versões anteriores não mudam, e cada revisão do laudo guarda a versão do modelo que usou.
 

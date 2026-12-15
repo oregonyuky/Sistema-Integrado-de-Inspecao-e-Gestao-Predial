@@ -20,7 +20,7 @@ npm test                        # exige TEST_DATABASE_URL apontando para um banc
 ```
 Anexos são gravados em `STORAGE_DIR` (fora de `public/`) e só são servidos por `/api/attachments/:id`, autenticado.
 
-> 📖 Guia completo de todas as telas (RF01, MOD-02, melhorias, MOD-03 a MOD-07 e MOD-11): **[README-TELAS.md](README-TELAS.md)**
+> 📖 Guia completo de todas as telas (RF01, MOD-02, melhorias, MOD-03 a MOD-08 e MOD-11): **[README-TELAS.md](README-TELAS.md)**
 
 ## Telas do sistema e como funcionam
 
@@ -661,4 +661,91 @@ Sem erros de página. Lista e ficha sem rolagem horizontal a 390 px.
 - O responsável é um cadastro de pessoa ou empresa (Responsáveis), não um usuário do sistema. Não há aviso por e-mail ao responsável.
 - A reinspeção é um registro na própria ação. Ela não cria uma nova ocorrência nem se liga automaticamente a um registro do app de campo.
 - O arquivo de evidência segue o armazenamento atual (pasta `storage/` no `main`; banco de dados na branch Render).
+
+---
+
+# MOD-08 — Laudo de inspeção predial
+
+Telas explicadas em [README-TELAS.md](README-TELAS.md#parte-9--laudo-de-inspeção-predial-mod-08). Há exemplos de PDF e DOCX gerados em [docs/exemplos](docs/exemplos). Para atualizar um clone existente:
+```bash
+git pull && npm install          # novas dependências: pdfkit e docx
+npx prisma generate
+npm run db:migrate               # 2 migrações novas: 20270115000000_reports e 20270115000100_reports_integrity
+npm run build && npm start
+```
+
+## Situação dos requisitos
+| RF | Requisito | Situação |
+|---|---|---|
+| RF-088 | Modelo estruturado e versionado | Implementado. O modelo tem 13 seções fixas, e o administrador edita títulos e textos de abertura. Cada edição gera uma nova versão, e as anteriores ficam imutáveis no banco. **Não é possível acrescentar, retirar ou reordenar seções** |
+| RF-089 | Contratante e empreendimento | Implementado (do cadastro) |
+| RF-090 | Descrição técnica da edificação | Implementado (texto do profissional, características cadastradas, edificações e sistemas) |
+| RF-091 | Metodologia, datas e procedimentos | Implementado (texto, procedimentos, datas, equipe, escopo e instrumentos da campanha) |
+| RF-092 | Documentos solicitados, recebidos e analisados | Implementado (checklist com a situação de cada item e as análises registradas) |
+| RF-093 | Anamnese | Implementado (os registros escolhidos) |
+| RF-094 | Sistemas inspecionados e não inspecionados | Implementado (por sistema, itens não inspecionados com o motivo, itens parciais e sistemas fora do escopo) |
+| RF-095 | Irregularidades e evidências selecionadas | Implementado (ocorrências e fotos escolhidas uma a uma; fotos em PNG ou JPEG incorporadas ao arquivo) |
+| RF-096 | Classificações e prioridades validadas | Implementado: **só entram prioridades validadas e diagnósticos aprovados**. O que falta vira ressalva |
+| RF-097 | Recomendações | Implementado (consolidadas por prioridade) |
+| RF-098 | Conclusão pelo responsável técnico | Implementado. A conclusão é obrigatória, e **só o responsável técnico indicado emite** (regra também no banco) |
+| RF-099 | Limitações e ressalvas | Implementado (texto do profissional e ressalvas encontradas nos registros) |
+| RF-100 | Identificação profissional e ART/RRT | Implementado (usuário com registro profissional, tipo ART/RRT/TRT e número; obrigatórios para emitir) |
+| RF-101 | PDF e DOCX | Implementado. Os dois formatos são gerados com os dados da revisão escolhida. Teste: um DOCX da demonstração foi aberto no LibreOffice e convertido em PDF de 6 páginas, e o PDF foi lido com `pdfinfo` e `pdftotext` |
+| RF-102 | Revisões e versões emitidas | Implementado: o conteúdo emitido fica **congelado** (JSON e SHA-256), e uma nova revisão não altera a anterior. Isso foi testado mudando a ocorrência depois da emissão. O banco impede alterar ou apagar revisões emitidas |
+| RF-172 | Avaliações de manutenção e uso no laudo | Implementado (resultado, fundamentação, conclusão, recomendações e ressalvas). Uma avaliação em rascunho na seleção bloqueia a emissão |
+
+## Regras garantidas também no banco de dados
+- Código LAU imutável.
+- Revisão nasce em elaboração.
+- **Revisão emitida tem conteúdo, hash, data, emissor, conclusão, responsável técnico e ART/RRT.**
+- O emissor é o responsável técnico, e ele precisa ter registro profissional.
+- Revisão emitida não muda, a não ser para passar a "substituída", e revisão substituída não muda mais.
+- Há no máximo uma revisão em elaboração e uma emitida por laudo.
+- Versões do modelo são imutáveis.
+- Nada disso pode ser apagado.
+
+## Tabelas e API
+3 tabelas novas: `report_templates`, `reports` e `report_revisions`. 13 rotas novas:
+- `/api/projects/:id/reports` (GET e POST);
+- `/api/reports/:id` (+ `options`, `revisions`, `deactivate`, `reactivate`);
+- `/api/report-revisions/:id` (PUT, + `content`, `issue`, `export?format=pdf|docx`);
+- `/api/report-templates` e `/api/report-templates/:id/versions`.
+
+## Testes executados
+`npm test`: **254 testes passando** contra PostgreSQL real, dos quais 7 são do MOD-08. Eles cobrem:
+- modelo versionado e imutável;
+- consolidação de todas as seções a partir de um cenário com foto, prioridade validada, recomendação, anamnese, avaliação finalizada e item sem acesso;
+- seleção de outra campanha recusada;
+- **PDF**, conferido assim:
+  - cabeçalho `%PDF-` e `%%EOF`;
+  - mais de 2 páginas;
+  - imagem incorporada;
+  - texto extraído, com "MINUTA" só no rascunho;
+- **DOCX**, conferido assim:
+  - ZIP válido;
+  - `word/document.xml` com os dados;
+  - imagem incorporada;
+- emissão bloqueada por falta de dados, emissão por quem não é o responsável recusada (serviço e banco), emissão pelo responsável;
+- revisão emitida imutável;
+- nova revisão que não altera o conteúdo nem o DOCX da anterior;
+- avaliação em rascunho bloqueando a emissão;
+- isolamento entre organizações.
+
+`tsc --noEmit` e `next build` passaram sem erros. As 20 migrações foram aplicadas em um banco novo, com o seed rodado duas vezes.
+
+**Teste no navegador** (Chromium via Playwright, script não versionado):
+1. Criei o laudo da CAMP-002, preenchi os campos e indiquei a revisora demo como responsável. Para o administrador, o botão "Emitir" ficou desabilitado.
+2. A revisora emitiu a revisão.
+3. Baixei o PDF (7 páginas) e o DOCX pela tela.
+4. Abri uma nova revisão com motivo.
+5. Conferi a tela do modelo.
+
+Sem erros de página. Telas sem rolagem horizontal a 390 px.
+
+## Limitações do MOD-08
+- **Fontes do PDF:** o PDF usa as fontes padrão (Helvetica, codificação WinAnsi), que cobrem o português. Símbolos fora dela são trocados (ex.: "²" vira "2" e "→" vira "->"). O DOCX mantém todos os caracteres.
+- **Fotos:** fotos WEBP não são incorporadas; só a legenda aparece, com aviso.
+- **Modelo:** as seções têm conteúdo e ordem fixos. Não há editor livre de layout nem logotipo da empresa.
+- **Assinatura:** a emissão registra quem emitiu e quando, mas **não é uma assinatura digital ICP-Brasil**. O PDF não sai assinado.
+- **Revisões emitidas antes de uma correção:** o PDF e o DOCX são gerados de novo a partir do conteúdo congelado. Melhorias no desenho do arquivo valem também para revisões antigas, mas o texto delas não muda. Por isso o exemplo mostra "construtora.." com ponto duplo: a revisão foi emitida antes de essa pontuação ser corrigida.
 

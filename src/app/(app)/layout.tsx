@@ -15,6 +15,7 @@ const NAV = [
   { href: "/tipos-documento", label: "Tipos de documento" },
   { href: "/instrumentos", label: "Instrumentos" },
   { href: "/prioridades", label: "Prioridade e risco" },
+  { href: "/modelos-laudo", label: "Modelo de laudo" },
   { href: "/campo", label: "App de campo" },
   { href: "/responsaveis", label: "Responsáveis" },
   { href: "/usuarios", label: "Usuários", admin: true },
