@@ -255,6 +255,16 @@ model Organization {
   maintenanceEvidences         MaintenanceEvidence[]
   maintenancePlanRevisions     MaintenancePlanRevision[]
 
+  renovations               Renovation[]
+  renovationRecommendations RenovationRecommendation[]
+  renovationResponsibles    RenovationResponsible[]
+  renovationDocuments       RenovationDocument[]
+  renovationProposals       RenovationProposal[]
+  renovationStages          RenovationStage[]
+  renovationBudgetItems     RenovationBudgetItem[]
+  renovationProgress        RenovationProgress[]
+  renovationEvidences       RenovationEvidence[]
+
   @@map("organizations")
 }
 
@@ -368,6 +378,8 @@ model Project {
   reports Report[]
 
   maintenancePlans MaintenancePlan[]
+
+  renovations Renovation[]
 
   @@unique([organizationId, code])
   @@index([organizationId, clientId])
@@ -542,6 +554,8 @@ model ProjectResponsible {
   actions ActionItem[]
 
   maintenanceActivities MaintenanceActivity[]
+
+  renovations RenovationResponsible[]
 
   @@index([organizationId, name])
   @@index([organizationId, status])
@@ -1379,6 +1393,10 @@ model Document {
   nonConformities DocumentNonConformity[]
 
   maintenanceActivities MaintenanceActivityDocument[]
+
+  renovations            RenovationDocument[]
+  renovationResponsibles RenovationResponsible[]
+  renovationProposals    RenovationProposal[]
 
   @@index([projectId, status])
   @@index([projectId, expiryDate])
@@ -2532,6 +2550,8 @@ model TechnicalRecommendation {
 
   actions ActionItem[]
 
+  renovations RenovationRecommendation[]
+
   @@index([occurrenceId])
   @@map("technical_recommendations")
 }
@@ -2984,4 +3004,240 @@ model MaintenancePlanRevision {
 
   @@unique([planId, version])
   @@map("maintenance_plan_revisions")
+}
+
+// ═════════════ MOD-10 — Plano de reforma (RF-115 a RF-124) ═════════════
+
+enum RenovationPhase {
+  PLANNING
+  CONTRACTING
+  IN_PROGRESS
+  DELIVERED
+  CANCELLED
+
+  @@map("renovation_phase")
+}
+
+enum RenovationRole {
+  DESIGNER
+  EXECUTOR
+  SUPERVISOR
+  OTHER
+
+  @@map("renovation_role")
+}
+
+enum RenovationDocPurpose {
+  PROJECT
+  DELIVERY
+  OTHER
+
+  @@map("renovation_doc_purpose")
+}
+
+/// RF-115: necessidade de reforma (REF-000001), ligada às recomendações técnicas que a motivam.
+model Renovation {
+  id                     String          @id @default(uuid()) @db.Uuid
+  seq                    Int             @unique @default(autoincrement())
+  publicCode             String          @unique @default("") @map("public_code")
+  organizationId         String          @map("organization_id") @db.Uuid
+  projectId              String          @map("project_id") @db.Uuid
+  title                  String
+  need                   String
+  scope                  String?
+  limits                 String?
+  memorial               String?
+  phase                  RenovationPhase @default(PLANNING)
+  cancelReason           String?         @map("cancel_reason")
+  acceptedAt             DateTime?       @map("accepted_at") @db.Date
+  acceptedByName         String?         @map("accepted_by_name")
+  acceptedByRole         String?         @map("accepted_by_role")
+  acceptanceNotes        String?         @map("acceptance_notes")
+  acceptanceRecordedById String?         @map("acceptance_recorded_by_id") @db.Uuid
+  status                 RecordStatus    @default(ACTIVE)
+  createdById            String          @map("created_by_id") @db.Uuid
+  updatedById            String          @map("updated_by_id") @db.Uuid
+  createdAt              DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization    Organization               @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  project         Project                    @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  recommendations RenovationRecommendation[]
+  responsibles    RenovationResponsible[]
+  documents       RenovationDocument[]
+  proposals       RenovationProposal[]
+  stages          RenovationStage[]
+  budgetItems     RenovationBudgetItem[]
+  progress        RenovationProgress[]
+
+  @@index([projectId])
+  @@map("renovations")
+}
+
+model RenovationRecommendation {
+  id               String   @id @default(uuid()) @db.Uuid
+  organizationId   String   @map("organization_id") @db.Uuid
+  renovationId     String   @map("renovation_id") @db.Uuid
+  recommendationId String   @map("recommendation_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization   Organization            @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  renovation     Renovation              @relation(fields: [renovationId], references: [id], onDelete: Restrict)
+  recommendation TechnicalRecommendation @relation(fields: [recommendationId], references: [id], onDelete: Restrict)
+
+  @@unique([renovationId, recommendationId])
+  @@map("renovation_recommendations")
+}
+
+/// RF-119: responsáveis técnicos da reforma com ART/RRT.
+model RenovationResponsible {
+  id             String         @id @default(uuid()) @db.Uuid
+  organizationId String         @map("organization_id") @db.Uuid
+  renovationId   String         @map("renovation_id") @db.Uuid
+  responsibleId  String         @map("responsible_id") @db.Uuid
+  role           RenovationRole
+  roleDetail     String?        @map("role_detail")
+  documentKind   String         @map("document_kind") // ART, RRT ou TRT
+  documentNumber String         @map("document_number")
+  documentId     String?        @map("document_id") @db.Uuid
+  status         RecordStatus   @default(ACTIVE)
+  createdById    String         @map("created_by_id") @db.Uuid
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  renovation   Renovation         @relation(fields: [renovationId], references: [id], onDelete: Restrict)
+  responsible  ProjectResponsible @relation(fields: [responsibleId], references: [id], onDelete: Restrict)
+  document     Document?          @relation(fields: [documentId], references: [id], onDelete: Restrict)
+
+  @@map("renovation_responsibles")
+}
+
+/// RF-118 e RF-124: projetos, detalhamentos e documentação final ligados à reforma.
+model RenovationDocument {
+  id             String               @id @default(uuid()) @db.Uuid
+  organizationId String               @map("organization_id") @db.Uuid
+  renovationId   String               @map("renovation_id") @db.Uuid
+  documentId     String               @map("document_id") @db.Uuid
+  purpose        RenovationDocPurpose
+  note           String?
+  createdById    String               @map("created_by_id") @db.Uuid
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  renovation   Renovation   @relation(fields: [renovationId], references: [id], onDelete: Restrict)
+  document     Document     @relation(fields: [documentId], references: [id], onDelete: Restrict)
+
+  @@unique([renovationId, documentId, purpose])
+  @@map("renovation_documents")
+}
+
+/// RF-120: propostas técnicas e comerciais.
+model RenovationProposal {
+  id               String       @id @default(uuid()) @db.Uuid
+  organizationId   String       @map("organization_id") @db.Uuid
+  renovationId     String       @map("renovation_id") @db.Uuid
+  supplier         String
+  technicalSummary String       @map("technical_summary")
+  technicalScore   Int?         @map("technical_score")
+  price            Decimal      @db.Decimal(14, 2)
+  durationDays     Int          @map("duration_days")
+  paymentTerms     String?      @map("payment_terms")
+  warrantyMonths   Int?         @map("warranty_months")
+  validUntil       DateTime?    @map("valid_until") @db.Date
+  documentId       String?      @map("document_id") @db.Uuid
+  selected         Boolean      @default(false)
+  selectionReason  String?      @map("selection_reason")
+  status           RecordStatus @default(ACTIVE)
+  createdById      String       @map("created_by_id") @db.Uuid
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  renovation   Renovation   @relation(fields: [renovationId], references: [id], onDelete: Restrict)
+  document     Document?    @relation(fields: [documentId], references: [id], onDelete: Restrict)
+
+  @@map("renovation_proposals")
+}
+
+/// RF-121: etapas do cronograma, com peso para o avanço físico.
+model RenovationStage {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  renovationId   String    @map("renovation_id") @db.Uuid
+  name           String
+  plannedStart   DateTime  @map("planned_start") @db.Date
+  plannedEnd     DateTime  @map("planned_end") @db.Date
+  weight         Decimal   @default(1) @db.Decimal(6, 2)
+  progressPct    Int       @default(0) @map("progress_pct")
+  actualStart    DateTime? @map("actual_start") @db.Date
+  actualEnd      DateTime? @map("actual_end") @db.Date
+  sortOrder      Int       @default(0) @map("sort_order")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  renovation   Renovation             @relation(fields: [renovationId], references: [id], onDelete: Restrict)
+  budgetItems  RenovationBudgetItem[]
+  progress     RenovationProgress[]
+
+  @@map("renovation_stages")
+}
+
+/// RF-122: orçamento estimado e contratado.
+model RenovationBudgetItem {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  renovationId   String   @map("renovation_id") @db.Uuid
+  stageId        String?  @map("stage_id") @db.Uuid
+  description    String
+  estimatedCost  Decimal? @map("estimated_cost") @db.Decimal(14, 2)
+  contractedCost Decimal? @map("contracted_cost") @db.Decimal(14, 2)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  renovation   Renovation       @relation(fields: [renovationId], references: [id], onDelete: Restrict)
+  stage        RenovationStage? @relation(fields: [stageId], references: [id], onDelete: Restrict)
+
+  @@map("renovation_budget_items")
+}
+
+/// RF-123: apontamento de avanço físico de uma etapa, com evidências (só acréscimo).
+model RenovationProgress {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  renovationId   String   @map("renovation_id") @db.Uuid
+  stageId        String   @map("stage_id") @db.Uuid
+  reportedOn     DateTime @map("reported_on") @db.Date
+  progressPct    Int      @map("progress_pct")
+  notes          String
+  createdById    String   @map("created_by_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  renovation   Renovation           @relation(fields: [renovationId], references: [id], onDelete: Restrict)
+  stage        RenovationStage      @relation(fields: [stageId], references: [id], onDelete: Restrict)
+  evidences    RenovationEvidence[]
+
+  @@index([stageId, reportedOn])
+  @@map("renovation_progress")
+}
+
+model RenovationEvidence {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  progressId     String   @map("progress_id") @db.Uuid
+  description    String
+  fileName       String   @map("file_name")
+  mimeType       String   @map("mime_type")
+  sizeBytes      Int      @map("size_bytes")
+  sha256         String   @db.VarChar(64)
+  storageKey     String   @unique @map("storage_key")
+  createdById    String   @map("created_by_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  progress     RenovationProgress @relation(fields: [progressId], references: [id], onDelete: Restrict)
+
+  @@map("renovation_evidences")
 }

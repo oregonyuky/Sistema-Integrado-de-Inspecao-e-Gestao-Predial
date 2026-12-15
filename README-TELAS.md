@@ -1,6 +1,6 @@
 # O que cada tela faz
 
-Guia das telas do SIIGP (RF01, MOD-02 a MOD-09 e MOD-11). Todas exigem login. Perfis: **Administrador** (tudo), **Editor** (cadastra e edita; não desativa itens do catálogo) e **Leitor** (somente consulta). Itens nunca são apagados: são **desativados** e continuam consultáveis.
+Guia das telas do SIIGP (RF01 e MOD-02 a MOD-11). Todas exigem login. Perfis: **Administrador** (tudo), **Editor** (cadastra e edita; não desativa itens do catálogo) e **Leitor** (somente consulta). Itens nunca são apagados: são **desativados** e continuam consultáveis.
 
 Menu lateral: Empreendimentos · Clientes · Catálogo técnico · Normas · Manifestações · Tipos de documento · Instrumentos · Prioridade e risco · Modelo de laudo · App de campo · Responsáveis · Usuários (só administrador).
 Abas do empreendimento: Visão geral · Estrutura física · Sistemas · Componentes · Intervenções · Documentos · Anamnese · Avaliações · Campanhas · Ocorrências · Responsáveis · Histórico.
@@ -513,4 +513,39 @@ Fica na aba **Empreendimento › Manutenção**. **Novo plano** pede o título, 
 - **Ver atividades desta versão** mostra o plano exatamente como foi publicado:
 
 ![Versão 1](docs/screenshots/mod09-versao1.png)
+
+---
+
+## Parte 11 — Plano de reforma (MOD-10)
+
+Fica na aba **Empreendimento › Reformas**.
+
+![Lista](docs/screenshots/mod10-lista.png)
+**Nova reforma** pede a necessidade, ou seja, por que reformar, e as **recomendações técnicas (REC-…)** que a motivam. A reforma recebe o código **REF-000001**. A lista mostra a fase, o período do cronograma, o avanço físico e o orçamento estimado e contratado.
+
+### Planejamento e contratação
+![Planejamento](docs/screenshots/mod10-planejamento.png)
+- **Editar:**
+  - **escopo**: os serviços necessários;
+  - **limites** da intervenção;
+  - **memorial descritivo**;
+  - recomendações ligadas.
+- **Projetos e documentos:** liga projetos, detalhamentos e a documentação de entrega que já estão na aba **Documentos** do empreendimento.
+- **Responsáveis técnicos:** profissional ou empresa, função (projeto, execução, fiscalização), **ART, RRT ou TRT com número** e o arquivo da ART.
+- **Propostas:** para cada proponente, proposta técnica, nota (0 a 10), preço, prazo, garantia, validade e arquivo. A tabela **compara** as propostas e marca o **menor preço**, o **menor prazo** e a **maior nota**, além das propostas vencidas. **Escolher** exige justificativa, e só uma proposta fica escolhida:
+
+  ![Propostas](docs/screenshots/mod10-propostas.png)
+- **Cronograma:** etapas com início e término previstos e um **peso**. Etapa com prazo vencido e sem 100% aparece como atrasada.
+- **Orçamento:** itens com **custo estimado e contratado**, a diferença entre eles e os totais.
+
+### Execução
+![Execução](docs/screenshots/mod10-execucao.png)
+- **Iniciar execução** exige escopo, pelo menos uma etapa e um responsável com ART/RRT.
+- **Apontar avanço** registra a data, o percentual da etapa e o que foi executado. Cada apontamento fica guardado e pode receber **evidências** (fotos e documentos). O **avanço físico** da reforma é a média das etapas ponderada pelo peso.
+
+### Entrega
+![Entregue](docs/screenshots/mod10-entregue.png)
+- **Registrar entrega** pede a data, quem aceitou, a função e as observações.
+- O aceite fica **bloqueado** enquanto houver etapa abaixo de 100% ou não houver documento de entrega ligado (as built, garantias, manuais, termos).
+- Depois do aceite, a reforma fica **entregue** e não muda mais. **Cancelar** exige motivo.
 

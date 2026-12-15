@@ -20,7 +20,7 @@ npm test                        # exige TEST_DATABASE_URL apontando para um banc
 ```
 Anexos são gravados em `STORAGE_DIR` (fora de `public/`) e só são servidos por `/api/attachments/:id`, autenticado.
 
-> 📖 Guia completo de todas as telas (RF01, MOD-02, melhorias, MOD-03 a MOD-09 e MOD-11): **[README-TELAS.md](README-TELAS.md)**
+> 📖 Guia completo de todas as telas (RF01, MOD-02, melhorias e MOD-03 a MOD-11): **[README-TELAS.md](README-TELAS.md)**
 
 ## Telas do sistema e como funcionam
 
@@ -822,4 +822,86 @@ Sem erros de página e sem rolagem horizontal a 390 px.
 - Uma revisão não altera as datas já executadas. Se a nova periodicidade não passar por uma data executada, essa execução continua no histórico, mas deixa de aparecer no calendário.
 - Não há envio de lembretes por e-mail.
 - Não há exportação do calendário (a exportação de dados entra no MOD-15).
+
+---
+
+# MOD-10 — Plano de reforma
+
+Telas explicadas em [README-TELAS.md](README-TELAS.md#parte-11--plano-de-reforma-mod-10). Para atualizar um clone existente:
+```bash
+git pull && npm install && npx prisma generate
+npm run db:migrate        # 2 migrações novas: 20270125000000_renovations e 20270125000100_renovations_integrity
+npm run build && npm start
+```
+> O MOD-02 já tinha o **histórico de intervenções** (o que foi feito no prédio). O MOD-10 é outro cadastro: o **planejamento e o acompanhamento** de uma reforma nova.
+
+## Situação dos requisitos
+| RF | Requisito | Situação |
+|---|---|---|
+| RF-115 | Necessidade de reforma ligada às recomendações | Implementado (REF-000001; recomendações do mesmo empreendimento, conferidas no banco) |
+| RF-116 | Escopo e limites | Implementado (exigido para iniciar a execução) |
+| RF-117 | Memorial descritivo | Implementado (texto) |
+| RF-118 | Projetos e detalhamentos | Implementado. Os documentos da aba Documentos são ligados à reforma com uma finalidade. **O envio do arquivo é feito na aba Documentos**, não na tela da reforma |
+| RF-119 | Responsáveis, ART/RRT e documentação | Implementado (função, tipo e número obrigatórios, e arquivo opcional) |
+| RF-120 | Comparar propostas técnicas e comerciais | Implementado (tabela com menor preço, menor prazo, maior nota e validade). A escolha exige justificativa, com uma única proposta escolhida no banco. **Não há cálculo de pontuação ponderada técnica e preço** |
+| RF-121 | Etapas e prazos | Implementado (início e término previstos e reais, e indicação de atraso) |
+| RF-122 | Custos estimados e contratados | Implementado (itens por etapa, totais e diferença) |
+| RF-123 | Avanço físico e evidências | Implementado. O avanço é a média ponderada das etapas, e cada apontamento fica guardado com evidências; nem um nem outro pode ser alterado no banco. **Não há avanço financeiro (medições)** |
+| RF-124 | Documentação final e aceite | Implementado. O aceite fica bloqueado sem 100% em todas as etapas ou sem documento de entrega. O banco exige a data, quem aceitou e quem registrou o aceite, e a reforma entregue não muda mais |
+
+## Regras garantidas também no banco de dados
+- Código REF imutável.
+- Necessidade obrigatória. Cancelamento só com motivo.
+- **Entrega só com aceite registrado.**
+- Reforma entregue ou cancelada não pode ser alterada.
+- Responsável com ART, RRT ou TRT e número.
+- Proposta com valores coerentes, no máximo uma escolhida e só com justificativa.
+- Etapas com término igual ou posterior ao início, peso maior que zero e avanço de 0 a 100.
+- Itens de orçamento com algum custo, nunca negativo.
+- Apontamentos e evidências só podem ser acrescentados.
+- Recomendações, documentos e etapas ligados precisam ser da mesma reforma e do mesmo empreendimento.
+
+## Tabelas e API
+9 tabelas novas: `renovations`, `renovation_recommendations`, `renovation_responsibles`, `renovation_documents`, `renovation_proposals`, `renovation_stages`, `renovation_budget_items`, `renovation_progress` e `renovation_evidences`. 23 rotas novas:
+- `/api/projects/:id/renovations`;
+- `/api/renovations/:id` (+ `phase`, `responsibles`, `documents`, `proposals`, `stages`, `budget`, `accept`, `deactivate`, `reactivate`);
+- `/api/renovation-proposals/:id` (+ `select`, `deactivate`, `reactivate`);
+- `/api/renovation-stages/:id` (+ `progress`);
+- `/api/renovation-budget/:id`;
+- `/api/renovation-documents/:id`;
+- `/api/renovation-responsibles/:id/...`;
+- `/api/renovation-progress/:id/evidences`;
+- `/api/renovation-evidences/:id`.
+
+## Testes executados
+`npm test`: **266 testes passando**, dos quais 6 são do MOD-10. Eles cobrem:
+- necessidade com recomendações, inclusive recomendação de outro empreendimento recusada;
+- projeto ligado e duplicado recusado;
+- responsável com ART;
+- 3 propostas comparadas (melhor preço, prazo e nota), escolha com justificativa e escolha única no banco;
+- etapas e datas inválidas, orçamento e totais;
+- avanço ponderado (1×100 + 3×40)/4 = 55%, data futura e percentual inválido recusados, evidência com arquivo, apontamento imutável;
+- aceite bloqueado e liberado, reforma entregue imutável no banco;
+- cancelamento com motivo;
+- isolamento entre organizações.
+
+`tsc` e `next build` passaram sem erros. As 24 migrações foram aplicadas em um banco novo, com o seed rodado duas vezes.
+
+**Teste no navegador** (fluxo completo na tela):
+1. Criei a reforma ligada à REC-000001 e preenchi escopo, limites e memorial.
+2. Liguei o projeto e incluí o responsável com ART e o arquivo.
+3. Cadastrei 3 propostas e escolhi uma.
+4. Cadastrei 2 etapas e 3 itens de orçamento.
+5. Iniciei a execução e apontei 100% e 40%, com foto.
+6. O aceite foi bloqueado, com a mensagem indicando a etapa e o documento que faltavam.
+7. Concluí a etapa, liguei o termo de garantia e registrei o aceite.
+
+Sem erros de página e sem rolagem horizontal a 390 px.
+
+## Limitações do MOD-10
+- O memorial é um texto livre, sem modelo nem geração de arquivo.
+- Não há medição financeira nem pagamentos por etapa.
+- Não há gráfico de Gantt: o cronograma é uma tabela.
+- Os documentos precisam ser enviados antes, na aba Documentos.
+- A reforma entregue **não é lançada automaticamente** no histórico de intervenções do MOD-02.
 

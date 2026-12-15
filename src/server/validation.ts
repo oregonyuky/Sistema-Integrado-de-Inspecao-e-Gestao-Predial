@@ -1052,3 +1052,83 @@ export const calendarQuery = z.object({
   to: isoDate.optional().catch(undefined),
   state: z.enum(["PLANNED", "PENDING", "OVERDUE", "DONE"]).optional().catch(undefined),
 });
+
+// ═════════════ MOD-10 — Plano de reforma ═════════════
+
+const int = (min: number, max: number, msg: string) => z.union([z.number(), z.string()]).transform((v, c) => {
+  const n = typeof v === "number" ? v : Number(String(v).trim());
+  if (String(v).trim() === "" || !Number.isInteger(n) || n < min || n > max) { c.addIssue({ code: "custom", message: msg }); return z.NEVER; }
+  return n;
+});
+const optInt = (min: number, max: number, msg: string) => z.union([z.number(), z.string()]).nullish().transform((v, c) => {
+  if (v === null || v === undefined || String(v).trim() === "") return null;
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < min || n > max) { c.addIssue({ code: "custom", message: msg }); return z.NEVER; }
+  return n;
+});
+export const renovationSchema = z.object({
+  title: reqText(200),
+  need: reqText(4000),
+  scope: optText(20000),
+  limits: optText(8000),
+  memorial: optText(50000),
+  recommendationIds: z.array(uuid).max(200).default([]),
+});
+export const renovationPhaseSchema = z.object({
+  phase: z.enum(["PLANNING", "CONTRACTING", "IN_PROGRESS", "CANCELLED"], { errorMap: () => ({ message: "Fase inválida." }) }),
+  reason: optText(2000),
+});
+export const renovationResponsibleSchema = z.object({
+  responsibleId: uuid,
+  role: z.enum(["DESIGNER", "EXECUTOR", "SUPERVISOR", "OTHER"], { errorMap: () => ({ message: "Selecione a função." }) }),
+  roleDetail: optText(200),
+  documentKind: z.enum(["ART", "RRT", "TRT"], { errorMap: () => ({ message: "Selecione ART, RRT ou TRT." }) }),
+  documentNumber: reqText(60),
+  documentId: optUuid11,
+});
+export const renovationDocumentSchema = z.object({
+  documentId: uuid,
+  purpose: z.enum(["PROJECT", "DELIVERY", "OTHER"], { errorMap: () => ({ message: "Selecione a finalidade." }) }),
+  note: optText(1000),
+});
+export const renovationProposalSchema = z.object({
+  supplier: reqText(200),
+  technicalSummary: reqText(8000),
+  technicalScore: optInt(0, 10, "Nota de 0 a 10."),
+  price: money.refine((v) => v !== null, "Informe o preço."),
+  durationDays: int(1, 3650, "Prazo em dias (1 a 3650)."),
+  paymentTerms: optText(1000),
+  warrantyMonths: optInt(0, 600, "Garantia em meses (0 a 600)."),
+  validUntil: optIsoDate,
+  documentId: optUuid11,
+});
+export const proposalSelectSchema = z.object({ selectionReason: reqText(2000) });
+export const renovationStageSchema = z.object({
+  name: reqText(200),
+  plannedStart: isoDate,
+  plannedEnd: isoDate,
+  weight: z.union([z.number(), z.string()]).optional().transform((v, c) => {
+    if (v === undefined || String(v).trim() === "") return 1;
+    const n = Number(String(v).replace(",", "."));
+    if (!Number.isFinite(n) || n <= 0 || n > 1000) { c.addIssue({ code: "custom", message: "Peso maior que zero." }); return z.NEVER; }
+    return n;
+  }),
+  sortOrder: optInt(0, 10000, "Ordem inválida.").transform((v) => v ?? 0),
+}).refine((v) => v.plannedEnd >= v.plannedStart, { path: ["plannedEnd"], message: "O término deve ser igual ou posterior ao início." });
+export const renovationBudgetSchema = z.object({
+  description: reqText(500),
+  stageId: optUuid11,
+  estimatedCost: money,
+  contractedCost: money,
+}).refine((v) => v.estimatedCost !== null || v.contractedCost !== null, { path: ["estimatedCost"], message: "Informe o custo estimado ou o contratado." });
+export const renovationProgressSchema = z.object({
+  reportedOn: isoDate,
+  progressPct: int(0, 100, "Avanço de 0 a 100%."),
+  notes: reqText(4000),
+});
+export const renovationAcceptSchema = z.object({
+  acceptedAt: isoDate,
+  acceptedByName: reqText(200),
+  acceptedByRole: optText(200),
+  acceptanceNotes: optText(4000),
+});
