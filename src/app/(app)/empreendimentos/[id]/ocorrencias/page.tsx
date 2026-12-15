@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { OccurrenceCharts } from "@/components/project-charts";
 import { useState } from "react";
 import { api, qs } from "@/ui/api";
 import { useProject } from "@/components/ProjectContext";
@@ -62,6 +63,7 @@ export default function OccurrencesPage() {
       <p className="muted" style={{ margin: 0 }}>Central de análise técnica: ocorrências de cada campanha com prioridade, caracterização, causa, riscos, evidências, investigação, diagnóstico e recomendações. As não conformidades documentais ficam separadas, mais abaixo.</p>
       {(risks.data ?? []).length > 0 && <div className="alert alert-bad" role="alert"><b>{risks.data!.length} situação(ões) de risco imediato à segurança</b>
         <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>{risks.data!.map((r) => <li key={r.id}><Link href={`/empreendimentos/${project.id}/ocorrencias/${r.id}`}><b className="mono">{r.publicCode}</b> {r.title}</Link> · {r.component.name}{r.deadline && ` · tratar até ${fdate(r.deadline)}`} · {r.lastCommunication ? `comunicado a ${r.lastCommunication.to} em ${fdt(r.lastCommunication.at)}` : <b>comunicação ainda não registrada</b>}</li>)}</ul></div>}
+      <OccurrenceCharts projectId={project.id} campaigns={campaigns.data ?? []} />
       <div className="tabs" role="tablist" style={{ marginBottom: 0 }}>
         {([["list", "Todas"], ["pending", "Pendências técnicas"], ["compare", "Comparar campanhas"]] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={view === k} className={view === k ? "tab active" : "tab"} onClick={() => setView(k)}>{l}</button>)}
       </div>

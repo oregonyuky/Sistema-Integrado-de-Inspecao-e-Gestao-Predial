@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { ComponentCharts } from "@/components/project-charts";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
 import { api, qs } from "@/ui/api";
@@ -31,6 +32,7 @@ function Inner() {
 
   return (
     <div className="stack">
+      <ComponentCharts projectId={project.id} />
       <div className="toolbar">
         <TextField label="Buscar" name="q" value={q} onChange={(v) => { setQ(v); setPage(1); }} placeholder="Nome, plaqueta, ID, nº de série" />
         <SelectField label="Sistema" name="systemId" value={systemId} onChange={(v) => { setSystemId(v); setTypeId(""); setPage(1); }} options={systems.map((s) => [s.id, s.name])} placeholder="Todos" />

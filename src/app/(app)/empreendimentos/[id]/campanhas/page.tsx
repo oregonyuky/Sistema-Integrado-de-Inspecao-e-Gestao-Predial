@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useProject } from "@/components/ProjectContext";
 import { CampaignModal } from "@/components/CampaignModal";
+import { CampaignCharts } from "@/components/project-charts";
 import { fdate } from "@/components/doc-ui";
 import { Empty, ErrorBox, Loading, useCan, useFetch } from "@/ui/kit";
 import { campaignRoleLabels, campaignStatusBadge, campaignStatusLabels, type CampaignStatusT } from "@/lib/field";
@@ -21,6 +22,7 @@ export default function CampaignsPage() {
         <p className="muted" style={{ margin: 0, maxWidth: 760 }}>Cada campanha é uma ordem de inspeção: escopo, datas e equipe. O roteiro é gerado a partir das áreas e sistemas escolhidos, e a equipe registra tudo no app de campo, inclusive sem internet.</p>
         {can.write && project.status === "ACTIVE" && <button className="btn btn-primary" onClick={() => setOpen(true)}>Nova campanha</button>}
       </div>
+      {!!data?.length && <CampaignCharts projectId={project.id} />}
       {error ? <ErrorBox error={error} onRetry={reload} /> : loading && !data ? <Loading /> : !data?.length ? (
         <Empty title="Nenhuma campanha">Crie uma campanha para gerar o roteiro de vistoria.</Empty>
       ) : (

@@ -81,7 +81,7 @@ const SEGMENT_MODULE: Record<string, Module> = {
   renovations: "REFORMAS", "renovation-budget": "REFORMAS", "renovation-documents": "REFORMAS", "renovation-evidences": "REFORMAS", "renovation-progress": "REFORMAS",
   "renovation-proposals": "REFORMAS", "renovation-responsibles": "REFORMAS", "renovation-stages": "REFORMAS",
   tasks: "TAREFAS", publications: "PORTAL", portal: "PORTAL", dashboard: "CADASTROS",
-  exports: "CADASTROS", imports: "CADASTROS", "generated-reports": "LAUDOS",
+  exports: "CADASTROS", imports: "CADASTROS", charts: "CADASTROS", "generated-reports": "LAUDOS",
   admin: "USUARIOS", "access-control": "USUARIOS", "audit-log": "USUARIOS",
 };
 /** Rotas que só exigem sessão (perfil próprio, notificações, pendências). */

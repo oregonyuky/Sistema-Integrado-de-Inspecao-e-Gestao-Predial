@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useProject } from "@/components/ProjectContext";
 import { fdate } from "@/components/doc-ui";
 import { ActionStatusBadges, TechPriority, actionStatusLabels, type ActionRow } from "@/components/action-ui";
+import { ActionsGantt } from "@/components/project-charts";
 import { ActionFormModal, type Source } from "@/components/ActionFormModal";
 import { PriorityBadge, priorityLabels, type Prio } from "@/components/PriorityPanels";
 import { api, ApiError, qs } from "@/ui/api";
@@ -66,6 +67,7 @@ export default function ActionsPage() {
             <div className="c3" style={{ alignSelf: "end", paddingBottom: 10 }}><label className="checkline"><input type="checkbox" checked={f.overdue} onChange={(e) => set("overdue", e.target.checked)} /> Só atrasadas</label></div>
           </div>
 
+          {!!list.data?.length && <ActionsGantt actions={list.data} />}
           {list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : !list.data ? <Loading /> : !list.data.length ? <Empty title="Nenhuma ação com esses filtros" /> : (
             <div className="tablewrap"><table className="t stack">
               <thead><tr><th>Ação</th><th>Ocorrência</th><th>Prioridade técnica</th><th>Responsável</th><th>Prazo</th><th>Situação</th></tr></thead>

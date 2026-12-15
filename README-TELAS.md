@@ -664,3 +664,123 @@ Filtrado por empreendimento e campanha:
 
 ![Painel por campanha](docs/screenshots/mod12-painel-campanha.png)
 
+## Parte 14 — Portal do cliente (MOD-13)
+
+O usuário com perfil **Cliente** entra direto em `/portal`. Se ele tem acesso a um só empreendimento, o portal abre nele; se tem mais, aparece a lista. O cliente vê **somente o que a equipe publicou** (aprovação em **Publicações**, MOD-14): ocorrências, fotos, ações e laudos em rascunho ou sem publicação não aparecem, nem pela API.
+
+![Resumo do portal](docs/screenshots/mod13-resumo.png)
+
+Abas do empreendimento:
+- **Resumo:** situações de risco imediato, totais por prioridade, ações concluídas e atrasadas, próximos prazos, ocorrências por sistema e histórico das inspeções.
+- **Ocorrências:** lista filtrável por inspeção e prioridade. Cada ocorrência mostra local, sistema, natureza, causa provável, riscos, diagnóstico aprovado, recomendações, ações publicadas e as **fotos liberadas** (a foto precisa estar publicada e a ocorrência também).
+- **Plano de ação:** ações publicadas com prazo, situação e dias de atraso.
+- **Laudos:** revisões emitidas e publicadas, com download em PDF ou DOCX.
+- **Solicitações:** o cliente registra um problema novo (título, descrição, local e uma foto ou PDF) e acompanha a resposta da triagem.
+- **Mensagens:** conversa geral com a equipe técnica.
+- **Relatório gerencial (PDF ou DOCX)** e **Planilha (Excel):** gerados na hora, só com dados publicados.
+
+![Ocorrência no portal](docs/screenshots/mod13-ocorrencia.png)
+
+![Plano de ação no portal](docs/screenshots/mod13-acoes.png)
+
+![Laudos no portal](docs/screenshots/mod13-laudos.png)
+
+**Avisos:** o cliente recebe aviso quando algo é publicado, quando a solicitação é analisada e quando a equipe responde uma mensagem. O número de avisos não lidos aparece no topo.
+
+![Avisos do cliente](docs/screenshots/mod13-avisos.png)
+
+### Para a equipe
+
+No empreendimento, a aba **Portal do cliente** (`/empreendimentos/[id]/solicitacoes`) lista as solicitações. Na **triagem**, a equipe escolhe uma decisão e escreve a resposta, que é obrigatória:
+- **Aceita para vistoria:** o problema será verificado em campo.
+- **Ligada a uma ocorrência:** já existe uma ocorrência registrada; o cliente só vê essa ligação quando a ocorrência estiver publicada.
+- **Encerrada:** não procede ou já foi resolvida.
+
+Nenhuma solicitação vira ocorrência validada sozinha. Uma solicitação já triada não muda mais. A página também tem a conversa de cada solicitação, as mensagens gerais e o botão **Ver o portal como o cliente**. Na página da ocorrência há o painel **Comentários do portal do cliente** e o controle de publicação de cada foto.
+
+![Triagem](docs/screenshots/mod13-triagem.png)
+
+Celular (390 px):
+
+<img src="docs/screenshots/mod13-mobile.png" width="300" alt="Portal no celular">
+
+## Parte 15 — Exportação, importação, versões e integração (MOD-15)
+
+No empreendimento, a aba **Exportar e importar** (`/empreendimentos/[id]/exportacoes`) reúne tudo. Cada arquivo traz **só o que o perfil do usuário pode consultar** naquele empreendimento.
+
+![Exportar e importar](docs/screenshots/mod15-exportacoes.png)
+
+**Exportar dados** (filtro opcional por campanha):
+- **Planilha (Excel):** abas Sobre, Ocorrências, Ações, Componentes e Indicadores (os 15 do painel). Cada aba só entra se o perfil puder consultar o módulo.
+- **Fotos por ocorrência (ZIP):** uma pasta por ocorrência (`OCR-000001 - Título/01 - legenda.jpg`) e um `indice.csv` com o SHA-256 de cada foto.
+- **Dados estruturados (JSON):** estrutura física, componentes, campanhas, ocorrências, ações, documentos e laudos, com identificadores e códigos.
+
+### Relatórios emitidos (PDF e Word)
+
+- **Técnico:** ocorrências com local, natureza, causa, riscos, prioridade, diagnóstico, recomendações, ações e até 4 fotos cada, mais o plano de ação.
+- **Gerencial:** indicadores, ocorrências por sistema, comparação com a inspeção anterior, ações atrasadas e próximos prazos.
+- Cada emissão gera **PDF e DOCX do mesmo conteúdo** como uma **versão numerada e preservada** (v1, v2…), com motivo opcional e SHA-256.
+- Versões emitidas não podem ser alteradas nem apagadas. No download, o hash é conferido.
+
+![Relatórios emitidos](docs/screenshots/mod15-relatorios.png)
+
+### Importar planilha
+
+- Pode-se importar **componentes** (cadastro) ou **intervenções** (histórico), em CSV (`;` ou `,`) ou XLSX. Há modelos para baixar.
+- **Conferir:** aponta, linha a linha, erros de coluna, formato e referência, sem gravar nada. Exemplos: tipo inexistente, local inexistente ou repetido entre blocos (use `B01/T`), data inválida, plaqueta repetida.
+- **Importar:** grava só as linhas válidas, uma a uma, com as mesmas regras da tela. Uma linha recusada ao gravar não deixa nada gravado.
+
+![Conferência](docs/screenshots/mod15-importacao-conferencia.png)
+
+![Resultado da importação](docs/screenshots/mod15-importacao-resultado.png)
+
+### Histórico de versões
+
+Na mesma página: todas as versões de cada documento (arquivo, data, autor, motivo e SHA-256) e as revisões de cada laudo, com download.
+
+### Integração (API)
+
+**Menu › Integração (API).** Cada usuário cria chaves para outros sistemas.
+- A chave age como o usuário: mesmos empreendimentos e módulos.
+- Ela **só consulta** (GET); inclusões e alterações recebem 403.
+- A chave aparece uma vez só, pode ter validade e pode ser revogada.
+- A página mostra exemplos de uso.
+
+![Integração](docs/screenshots/mod15-integracao.png)
+
+Celular (390 px):
+
+<img src="docs/screenshots/mod15-mobile.png" width="300" alt="Relatórios emitidos no celular">
+
+## Parte 16 — Gráficos por módulo
+
+Cada tela tem um bloco **▾ Gráficos** no topo, que pode ser recolhido. O sistema lembra a escolha neste navegador. Os gráficos usam só os dados que o usuário pode ver: empreendimentos liberados e módulos do perfil.
+
+| Tela | Gráficos |
+|---|---|
+| Painel | Indicadores e roscas: ocorrências por prioridade, situação das ações, cobertura da inspeção |
+| Empreendimentos | Barras horizontais: ocorrências (inspeção mais recente), ações atrasadas e componentes por empreendimento. Só aparece com mais de um empreendimento |
+| Estrutura física | Árvore (já existente) e barras de componentes por bloco e pavimento |
+| Componentes | Barras por sistema e por idade de instalação |
+| Ocorrências | Rosca por prioridade, barras empilhadas sistema × prioridade, avaliação de risco (barras empilhadas por dimensão) e **diagnóstico predial** (mapa de calor sistema × bloco/área), com escolha da inspeção |
+| Campanhas | Linhas: ocorrências, persistentes e prioridade 1 por inspeção; avanço da vistoria da campanha mais recente |
+| Plano de manutenção | Rosca da situação no período e Gantt do calendário (um ponto por data prevista, na cor da situação) |
+| Documentos | Roscas do checklist por situação e da validade dos documentos |
+| Plano de ação | Gantt das ações (do registro ou início até o prazo ou a conclusão), seguindo os filtros da lista |
+
+![Painel](docs/screenshots/graficos-painel.png)
+
+![Ocorrências](docs/screenshots/graficos-ocorrencias.png)
+
+![Campanhas](docs/screenshots/graficos-campanhas.png)
+
+![Plano de manutenção](docs/screenshots/graficos-manutencao.png)
+
+![Plano de ação](docs/screenshots/graficos-acoes.png)
+
+![Documentos](docs/screenshots/graficos-documentos.png)
+
+![Empreendimentos](docs/screenshots/graficos-empreendimentos.png)
+
+<img src="docs/screenshots/graficos-mobile.png" width="300" alt="Gráficos no celular">
+

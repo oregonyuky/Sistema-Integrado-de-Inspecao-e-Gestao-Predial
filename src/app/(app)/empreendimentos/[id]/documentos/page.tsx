@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { api, qs } from "@/ui/api";
 import { useProject } from "@/components/ProjectContext";
+import { DocumentCharts } from "@/components/project-charts";
 import { FormModal, type FormState } from "@/components/FormModal";
 import { DocumentModal, RequirementStatusModal, type DocTypeOpt } from "@/components/DocumentModals";
 import { ValidityBadge, fdate, type Validity } from "@/components/doc-ui";
@@ -30,6 +31,9 @@ export default function DocumentsPage() {
   const editable = can.write && project.status === "ACTIVE";
   const types = useFetch<DocTypeOpt[]>("/api/document-types");
   const reqs = useFetch<ReqRes>(`/api/projects/${project.id}/document-requirements`);
+  const allDocs = useFetch<DocRes>(`/api/projects/${project.id}/documents`);
+  const validityCount = { VALID: 0, EXPIRING: 0, EXPIRED: 0, MISSING: 0, NONE: 0 };
+  for (const d of allDocs.data?.items ?? []) if (d.status === "ACTIVE") validityCount[d.validity.state as keyof typeof validityCount]++;
   const [q, setQ] = useState(""); const dq = useDebounced(q); const [category, setCategory] = useState(""); const [validity, setValidity] = useState(""); const [showInactive, setShowInactive] = useState(false);
   const docs = useFetch<DocRes>(`/api/projects/${project.id}/documents${qs({ q: dq, category, validity, status: showInactive ? "ALL" : undefined })}`);
   const [reqModal, setReqModal] = useState<FormState>(undefined);
@@ -64,6 +68,7 @@ export default function DocumentsPage() {
         <div><dt>Vencidos</dt><dd className={ds.EXPIRED ? "bad" : undefined}>{ds.EXPIRED}</dd></div>
         <div><dt>A vencer (30 dias)</dt><dd className={ds.EXPIRING ? "warn" : undefined}>{ds.EXPIRING}</dd></div>
       </dl>}
+      {reqs.data && allDocs.data && <DocumentCharts req={reqs.data.summary} validity={validityCount} />}
 
       <section className="panel">
         <div className="sectionhead"><h2>Checklist documental</h2>

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { qs } from "@/ui/api";
 import { ErrorBox, Loading, SelectField, useFetch } from "@/ui/kit";
 import { conditionLabels } from "@/lib/field";
+import { CH, ChartCard, ChartGrid, Donut, PRIORITY_COLORS, PRIORITY_LABELS } from "@/components/charts";
 
 type Bar = { key: string; label: string; value: number };
 type D = {
@@ -74,10 +75,27 @@ export default function DashboardPage() {
           <Card id="KPI-012" title="Ações concluídas" value={n(k["KPI-012"].done)} sub={`${String(k["KPI-012"].donePct).replace(".", ",")}% de ${k["KPI-012"].total}`} tone="ok" />
           <Card id="KPI-013" title="Documentos" value={`${k["KPI-013"].RECEIVED} recebido(s)`} sub={`${k["KPI-013"].PENDING + k["KPI-013"].REQUESTED} pendente(s) (${k["KPI-013"].REQUESTED} solicitado(s)) · ${k["KPI-013"].UNAVAILABLE} indisponível(is) · ${k["KPI-013"].mandatoryMissing} obrigatório(s) faltando`} tone={k["KPI-013"].mandatoryMissing ? "warn" : undefined} />
         </div>
+        <ChartGrid min={300}>
+          <ChartCard title="Ocorrências por prioridade" sub="KPI-007 · prioridade validada">
+            <Donut label="Ocorrências por prioridade" centerSub="ocorrências" empty="Sem ocorrências." slices={(["P1", "P2", "P3", "NONE"] as const).map((p) => ({ label: PRIORITY_LABELS[p], value: k["KPI-007"][p], color: PRIORITY_COLORS[p] }))} />
+          </ChartCard>
+          <ChartCard title="Situação das ações" sub="KPI-010 a KPI-012">
+            <Donut label="Situação das ações" centerSub="ações" empty="Sem ações." slices={[
+              { label: "Concluídas", value: k["KPI-012"].done, color: CH.ok },
+              { label: "Em aberto no prazo", value: Math.max(0, k["KPI-010"].pending - k["KPI-011"].overdue), color: CH.steel },
+              { label: "Atrasadas", value: k["KPI-011"].overdue, color: CH.bad }]} />
+          </ChartCard>
+          <ChartCard title="Cobertura da inspeção" sub="KPI-002 e KPI-003 · itens do escopo">
+            <Donut label="Cobertura da inspeção" center={`${String(k["KPI-002"].inspectedPct).replace(".", ",")}%`} centerSub="inspecionado" empty="Nenhum item no escopo." slices={[
+              { label: "Inspecionados", value: k["KPI-002"].inspected, color: CH.ok },
+              { label: "Pendentes", value: k["KPI-003"].PENDING, color: CH.off },
+              { label: "Sem acesso", value: k["KPI-003"].INACCESSIBLE, color: CH.bad },
+              { label: "Não se aplica", value: k["KPI-003"].NOT_APPLICABLE, color: CH.sky }]} />
+          </ChartCard>
+        </ChartGrid>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: 12 }}>
           <Bars id="KPI-005" title="Ocorrências por sistema" items={k["KPI-005"]} />
           <Bars id="KPI-006" title="Ocorrências por bloco" items={k["KPI-006"]} />
-          <Bars id="KPI-007" title="Ocorrências por prioridade" items={[["P1", "Prioridade 1"], ["P2", "Prioridade 2"], ["P3", "Prioridade 3"], ["NONE", "Sem prioridade validada"]].map(([key, label]) => ({ key, label, value: k["KPI-007"][key as "P1"] }))} />
           <Bars id="KPI-008" title="Ocorrências por natureza" items={k["KPI-008"]} />
         </div>
         <section className="panel" style={{ padding: 14 }}>

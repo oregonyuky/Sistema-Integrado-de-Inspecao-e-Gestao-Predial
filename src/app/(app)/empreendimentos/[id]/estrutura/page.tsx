@@ -1,4 +1,5 @@
 "use client";
+import { StructureCharts } from "@/components/project-charts";
 import { useCallback, useMemo, useState } from "react";
 import { api } from "@/ui/api";
 import { useProject } from "@/components/ProjectContext";
@@ -253,6 +254,7 @@ export default function StructurePage() {
       <ComponentModal projectId={project.id} open={!!compModal} component={null} presetLocationSystemId={compModal} onClose={() => setCompModal(null)}
         onSaved={(id) => { setCompModal(null); reload(); setSel({ kind: "c", id }); }} />
       <MoveModal tree={tree} item={moving} onClose={() => setMoving(undefined)} onMoved={(id) => { setMoving(undefined); after({ kind: "l", id }); }} />
+      {!empty && <div style={{ marginTop: 16 }}><StructureCharts projectId={project.id} /></div>}
     </>
   );
 }

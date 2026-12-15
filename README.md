@@ -1130,3 +1130,21 @@ No navegador:
 - As chaves de API são só de consulta. Não há limite de requisições por chave além do limite geral do servidor.
 - O relatório técnico inclui até 4 fotos JPEG/PNG por ocorrência.
 
+---
+
+# Gráficos por módulo
+
+Telas em [README-TELAS.md](README-TELAS.md#parte-16--gráficos-por-módulo). **Não há migração nem dependência nova**: os gráficos são SVG/HTML próprios (`src/components/charts.tsx`). Para atualizar:
+```bash
+git pull && npm run build && npm start
+```
+- **Novas rotas:** `GET /api/projects/{id}/charts?campaignId=` (estrutura, componentes, ocorrências, riscos, mapa de calor e campanhas) e `GET /api/charts` (comparação entre empreendimentos).
+- **Permissões:** as duas rotas respeitam o escopo de empreendimentos e o perfil. Uma seção sem permissão (por exemplo, ocorrências para quem não consulta Análise) não é enviada.
+- **Dados já carregados:** manutenção, documentos e plano de ação montam os gráficos com os dados que a página já busca.
+
+**Testes:** `npm test` tem 293 testes passando; 1 é novo e confere as contagens, o mapa de calor, a evolução por campanha, o escopo restrito e a seção oculta sem permissão. `tsc` e `next build` passaram. No navegador, as 9 telas abriram com os gráficos, sem erros de página, e sem rolagem horizontal a 390 px.
+
+**Limitações:**
+- O "avanço da vistoria" usa a data do último registro de cada item, então um item editado depois aparece no dia da edição.
+- O Gantt de ações mostra no máximo 40 ações, as de prazo mais próximo.
+

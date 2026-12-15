@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useProject } from "@/components/ProjectContext";
 import { fdate } from "@/components/doc-ui";
 import { fdt } from "@/components/field-ui";
+import { MaintenanceCharts } from "@/components/project-charts";
 import { FormModal, type FormState } from "@/components/FormModal";
 import { activityFields, activityValues, brl, type Activity, type MaintOpts as Opts } from "@/components/maintenance-ui";
 import {
@@ -29,6 +30,7 @@ export default function MaintenancePlanPage() {
   const [tab, setTab] = useState<"atividades" | "calendario" | "versoes">("calendario");
   const [stateF, setStateF] = useState("");
   const cal = useFetch<Cal>(`/api/maintenance-plans/${pid}/calendar${stateF ? `?state=${stateF}` : ""}`);
+  const calAll = useFetch<Cal>(`/api/maintenance-plans/${pid}/calendar`);
   const o = useFetch<Opts>(`/api/maintenance-plans/${pid}/options`);
   const resps = useFetch<{ id: string; name: string }[]>("/api/responsibles");
   const [act, setAct] = useState<FormState>(undefined);
@@ -65,6 +67,7 @@ export default function MaintenancePlanPage() {
       </div>
 
       {tab === "calendario" && <>
+        {calAll.data && <MaintenanceCharts summary={calAll.data.summary} items={calAll.data.items} />}
         <div className="grid"><div className="c4"><SelectField label="Situação" name="state" value={stateF} onChange={setStateF} placeholder="Todas" options={opts(calendarStateLabels)} /></div></div>
         {!cal.data ? <Loading /> : !cal.data.items.length ? <p className="muted">Nada no calendário com esse filtro.</p> : (
           <div className="tablewrap"><table className="t stack">
