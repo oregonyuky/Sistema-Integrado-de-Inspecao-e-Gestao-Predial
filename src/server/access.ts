@@ -81,7 +81,7 @@ const ENTITY_PROJECT: Record<string, string> = {
 };
 /** Rotas de referência da organização (sem empreendimento) que usuários com escopo restrito podem acessar, se o perfil permitir. */
 const ORG_LEVEL = new Set(["CATALOGO", "TAREFAS", "PORTAL"]);
-const ORG_LEVEL_SEGMENTS = new Set(["responsibles", "users", "clients", "projects", "my-campaigns", "sync-conflicts", "tasks", "publications"]);
+const ORG_LEVEL_SEGMENTS = new Set(["responsibles", "users", "clients", "projects", "my-campaigns", "sync-conflicts", "tasks", "publications", "dashboard"]);
 
 export async function projectOfEntity(segment: string, id: string, organizationId: string): Promise<string | null | undefined> {
   const sql = ENTITY_PROJECT[segment];

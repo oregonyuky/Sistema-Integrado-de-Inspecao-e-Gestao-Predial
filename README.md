@@ -20,7 +20,7 @@ npm test                        # exige TEST_DATABASE_URL apontando para um banc
 ```
 Anexos são gravados em `STORAGE_DIR` (fora de `public/`) e só são servidos por `/api/attachments/:id`, autenticado.
 
-> 📖 Guia completo de todas as telas (RF01, MOD-02, melhorias, MOD-03 a MOD-11 e MOD-14): **[README-TELAS.md](README-TELAS.md)**
+> 📖 Guia completo de todas as telas (RF01, MOD-02, melhorias, MOD-03 a MOD-12 e MOD-14): **[README-TELAS.md](README-TELAS.md)**
 
 ## Telas do sistema e como funcionam
 
@@ -988,4 +988,33 @@ Sem erros de página e sem rolagem horizontal a 390 px.
 - Para quem acessa todos os empreendimentos, as rotas sem classificação seguem só as verificações de cada serviço (todas já exigem a organização).
 - Os vínculos de empreendimento são removidos sem guardar uma cópia; o histórico fica na auditoria.
 - Por enquanto, `/portal` é só uma página de destino para o cliente. O portal completo entra no MOD-13.
+
+---
+
+# MOD-12 — Painel técnico (dashboard)
+
+Telas e o cálculo de cada indicador em [README-TELAS.md](README-TELAS.md#parte-13--painel-técnico-mod-12). **Não há migração nova**: os números são calculados na hora a partir dos registros. Para atualizar:
+```bash
+git pull && npm install && npx prisma generate && npm run build && npm start
+```
+
+## Situação dos requisitos
+| RF | Requisito | Situação |
+|---|---|---|
+| RF-169 | Dashboard com os 15 indicadores, filtros por empreendimento e campanha | Implementado: os 15 indicadores (KPI-001 a KPI-015) aparecem em `/painel` e em `GET /api/dashboard?projectId=&campaignId=`, calculados só sobre os empreendimentos que o usuário pode ver. Sem campanha escolhida, entra a campanha mais recente (não cancelada) de cada empreendimento |
+
+## Testes executados
+`npm test`: **277 testes passando**, dos quais 3 são do MOD-12. O cenário de teste tem 2 blocos, 2 sistemas, 4 componentes, 2 campanhas, 5 ocorrências (uma persistente), prioridades validadas, um diagnóstico em elaboração, 3 ações (uma concluída e uma atrasada) e 3 documentos. Os testes conferem:
+- **cada um dos 15 indicadores** contra os números esperados na campanha 1;
+- a troca para a campanha mais recente quando nenhuma é escolhida, com a comparação: 2 × 3 ocorrências, 25% × 75% inspecionados, 1 persistente, 1 nova e 2 não reencontradas;
+- o isolamento: usuário limitado a outro empreendimento não vê os números, empreendimento de outra organização dá 404, campanha sem empreendimento é recusada.
+
+`tsc` e `next build` passaram sem erros. No navegador, o painel abriu com todos os empreendimentos e depois filtrado por ATENAS e CAMP-002, sem erros de página. A 390 px não houve rolagem horizontal. Pela API, o inspetor de demonstração recebeu os números de 1 empreendimento.
+
+Também foi corrigido o menu lateral, que ficou longo depois do MOD-14: agora ele rola, e o nome do usuário e o botão Sair ficam sempre visíveis.
+
+## Limitações do MOD-12
+- Os indicadores são números do momento: não há série histórica nem exportação (a exportação entra no MOD-15).
+- A natureza da ocorrência é o **tipo de irregularidade** cadastrado. Ocorrências sem tipo aparecem como "não classificada".
+- Os gráficos são barras simples em HTML (sem biblioteca de gráficos).
 

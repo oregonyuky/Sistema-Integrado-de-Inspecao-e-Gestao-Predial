@@ -80,7 +80,7 @@ const SEGMENT_MODULE: Record<string, Module> = {
   "maintenance-plans": "MANUTENCAO", "maintenance-activities": "MANUTENCAO", "maintenance-executions": "MANUTENCAO", "maintenance-evidences": "MANUTENCAO", "maintenance-plan-revisions": "MANUTENCAO",
   renovations: "REFORMAS", "renovation-budget": "REFORMAS", "renovation-documents": "REFORMAS", "renovation-evidences": "REFORMAS", "renovation-progress": "REFORMAS",
   "renovation-proposals": "REFORMAS", "renovation-responsibles": "REFORMAS", "renovation-stages": "REFORMAS",
-  tasks: "TAREFAS", publications: "PORTAL", portal: "PORTAL",
+  tasks: "TAREFAS", publications: "PORTAL", portal: "PORTAL", dashboard: "CADASTROS",
   admin: "USUARIOS", "access-control": "USUARIOS", "audit-log": "USUARIOS",
 };
 /** Rotas que só exigem sessão (perfil próprio, notificações, pendências). */

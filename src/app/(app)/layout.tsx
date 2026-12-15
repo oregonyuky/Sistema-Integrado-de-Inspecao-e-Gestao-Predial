@@ -8,6 +8,7 @@ import { roleLabels } from "@/lib/labels";
 import { allows, profileLabels, type Module, type Operation } from "@/lib/permissions";
 
 const NAV: { href: string; label: string; mod: Module; op?: Operation }[] = [
+  { href: "/painel", label: "Painel", mod: "CADASTROS" },
   { href: "/empreendimentos", label: "Empreendimentos", mod: "CADASTROS" },
   { href: "/pendencias", label: "Pendências", mod: "TAREFAS" },
   { href: "/tarefas", label: "Tarefas", mod: "TAREFAS" },

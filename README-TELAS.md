@@ -1,6 +1,6 @@
 # O que cada tela faz
 
-Guia das telas do SIIGP (RF01, MOD-02 a MOD-11 e MOD-14). Todas exigem login. Perfis: **Administrador** (tudo), **Editor** (cadastra e edita; não desativa itens do catálogo) e **Leitor** (somente consulta). Itens nunca são apagados: são **desativados** e continuam consultáveis.
+Guia das telas do SIIGP (RF01, MOD-02 a MOD-12 e MOD-14). Todas exigem login. Perfis: **Administrador** (tudo), **Editor** (cadastra e edita; não desativa itens do catálogo) e **Leitor** (somente consulta). Itens nunca são apagados: são **desativados** e continuam consultáveis.
 
 Menu lateral: Empreendimentos · Clientes · Catálogo técnico · Normas · Manifestações · Tipos de documento · Instrumentos · Prioridade e risco · Modelo de laudo · App de campo · Responsáveis · Usuários (só administrador).
 Abas do empreendimento: Visão geral · Estrutura física · Sistemas · Componentes · Intervenções · Documentos · Anamnese · Avaliações · Campanhas · Ocorrências · Responsáveis · Histórico.
@@ -628,4 +628,39 @@ A lista de responsáveis mostra **só quem tem acesso ao empreendimento e permis
 ![Auditoria](docs/screenshots/mod14-auditoria.png)
 - Mostra quem fez, quando, em qual registro, a operação e os **valores anteriores e novos**.
 - Filtros: usuário, tipo de registro, período e **só validações e aprovações** (validou, aprovou, devolveu, emitiu, publicou, aceitou).
+
+---
+
+## Parte 13 — Painel técnico (MOD-12)
+
+Fica no **Menu › Painel**, o primeiro item do menu.
+
+![Painel](docs/screenshots/mod12-painel.png)
+
+- **Filtros:** empreendimento (ou todos) e campanha. A campanha aparece depois que o empreendimento é escolhido. Os números mudam ao trocar o filtro.
+- **Sem campanha escolhida**, cada empreendimento entra com a **campanha mais recente não cancelada**. A linha abaixo dos filtros mostra qual inspeção foi considerada.
+- **Ações e documentos** são sempre do empreendimento inteiro. Quando há campanha escolhida, as ações contam só as das ocorrências daquela campanha.
+- Os números vêm só dos empreendimentos que o usuário pode ver. O inspetor de demonstração vê só o ATENAS.
+
+| Indicador | Como é calculado |
+|---|---|
+| KPI-001 Componentes cadastrados | Componentes ativos dos empreendimentos filtrados |
+| KPI-002 Componentes inspecionados | Itens do escopo da inspeção com cobertura completa ou parcial, e o percentual sobre o escopo |
+| KPI-003 Itens não vistoriados | Pendentes + sem acesso (os "não se aplica" aparecem à parte) |
+| KPI-004 Ocorrências | Ocorrências ativas da inspeção considerada |
+| KPI-005 Por sistema | Sistema do componente da ocorrência |
+| KPI-006 Por bloco | Edificação (ou área externa) onde fica o componente |
+| KPI-007 Por prioridade | Prioridade **validada** (P1, P2, P3 ou sem prioridade validada) |
+| KPI-008 Por natureza | Tipo de irregularidade da ocorrência (ou "não classificada") |
+| KPI-009 Diagnósticos pendentes | Ocorrências sem diagnóstico aprovado, separadas em: sem diagnóstico, em elaboração e em validação |
+| KPI-010 Ações pendentes | Ações não concluídas (com o número de bloqueadas) |
+| KPI-011 Ações atrasadas | Ações não concluídas com prazo vencido |
+| KPI-012 Ações concluídas | Concluídas e o percentual sobre o total |
+| KPI-013 Documentos | Checklist de documentos por situação, mais os obrigatórios que faltam |
+| KPI-014 Comparação entre inspeções | Inspeção considerada × anterior do mesmo empreendimento: ocorrências, % inspecionado, persistentes, novas e não reencontradas |
+| KPI-015 Condição por sistema | Condição observada (bom, regular, ruim, crítico) dos componentes inspecionados, por sistema |
+
+Filtrado por empreendimento e campanha:
+
+![Painel por campanha](docs/screenshots/mod12-painel-campanha.png)
 
