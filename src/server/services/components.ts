@@ -10,6 +10,7 @@ import { ensureUuid, loadActiveProject, loadLocation, loadProject, pageArgs } fr
 import { catalogChain, loadCatalogItem } from "./catalog";
 import { listAudit } from "./history";
 import { componentInspectionForm, listPhotos } from "./component-tech";
+import { documentsForComponent } from "./documents";
 
 type Cat = { id: string; parentId: string | null; kind: string; code: string; name: string; status: string };
 
@@ -124,8 +125,10 @@ export async function getComponent(ctx: Ctx, id: string) {
     ...inspection.inherited.filter((k) => !k.excluded).map((k) => ({ ...k, origin: "TYPE" as const })),
     ...inspection.own.filter((k) => k.status === "ACTIVE").map((k) => ({ ...k, origin: "COMPONENT" as const })),
   ].map((k) => ({ id: k.id, code: k.code, label: k.label, responseType: k.responseType, required: k.required, unit: k.unit, options: k.options, origin: k.origin }));
+  const base = serialize(c, map, path);
   return {
-    ...serialize(c, map, path),
+    ...base,
+    documents: await documentsForComponent(ctx, id, base.system?.id ?? null),
     norms,
     form,
     inspection,

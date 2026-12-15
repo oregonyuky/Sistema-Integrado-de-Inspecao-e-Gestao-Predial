@@ -113,3 +113,18 @@ export const classificationKindLabels = { SEVERITY: "Gravidade", ORIGIN: "Origem
 export const fieldKindLabels = { TEXT: "Texto", NUMBER: "Número", DATE: "Data", BOOLEAN: "Sim / Não", SELECT: "Lista de opções" } as const;
 export const interventionProgressLabels = { PLANNED: "Planejada", IN_PROGRESS: "Em andamento", DONE: "Concluída", CANCELLED: "Cancelada" } as const;
 export const nhLabels = { NH01: "Bloco ou local", NH02: "Pavimento", NH03: "Sistema", NH04: "Tipo de componente", NH05: "Componente" } as const;
+
+// MOD-03
+export const documentCategoryLabels = { PROJECT: "Projeto", MANUAL: "Manual", REPORT: "Laudo", ART: "ART", RRT: "RRT", CERTIFICATE: "Certificado", OTHER: "Outro" } as const;
+export const requestStatusLabels = { PENDING: "Pendente", REQUESTED: "Solicitado", RECEIVED: "Recebido", UNAVAILABLE: "Indisponível" } as const;
+export const requestStatusBadge = { PENDING: "badge-warn", REQUESTED: "badge-info", RECEIVED: "badge-ok", UNAVAILABLE: "badge-off" } as const;
+export const validityLabels = { VALID: "Válido", EXPIRING: "A vencer", EXPIRED: "Vencido", MISSING: "Validade não informada", NONE: "Sem validade" } as const;
+export const validityBadge = { VALID: "badge-ok", EXPIRING: "badge-warn", EXPIRED: "badge-bad", MISSING: "badge-warn", NONE: "badge-plain" } as const;
+export const analysisResultLabels = { CONFORMING: "Conforme", CONFORMING_WITH_RESERVATIONS: "Conforme com ressalvas", NON_CONFORMING: "Não conforme", NOT_EVALUABLE: "Não avaliável" } as const;
+export const analysisResultBadge = { CONFORMING: "badge-ok", CONFORMING_WITH_RESERVATIONS: "badge-warn", NON_CONFORMING: "badge-bad", NOT_EVALUABLE: "badge-off" } as const;
+export const anamnesisCategoryLabels = { USE: "Uso", MAINTENANCE: "Manutenção", RENOVATION: "Reforma", RESPONSIBLE_ACCOUNT: "Relato de responsável", OTHER: "Outro" } as const;
+export const anamnesisSourceLabels = { INTERVIEW: "Entrevista", QUESTIONNAIRE: "Questionário", DOCUMENT: "Documento", SITE_VISIT: "Vistoria", OTHER: "Outra" } as const;
+export const evaluationKindLabels = { MAINTENANCE: "Avaliação da manutenção", USE: "Avaliação do uso" } as const;
+export const evaluationRatingLabels = { ADEQUATE: "Adequado", PARTIALLY_ADEQUATE: "Parcialmente adequado", INADEQUATE: "Inadequado", NOT_EVALUABLE: "Não avaliável" } as const;
+export const evaluationRatingBadge = { ADEQUATE: "badge-ok", PARTIALLY_ADEQUATE: "badge-warn", INADEQUATE: "badge-bad", NOT_EVALUABLE: "badge-off" } as const;
+export const priorityLabels = { HIGH: "Alta", MEDIUM: "Média", LOW: "Baixa" } as const;

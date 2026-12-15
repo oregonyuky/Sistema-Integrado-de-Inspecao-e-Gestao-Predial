@@ -194,6 +194,17 @@ model Organization {
   componentCriteria       ComponentCriterion[]
   componentExclusions     ComponentCriterionExclusion[]
   componentPhotos         ComponentPhoto[]
+  documentTypes           DocumentType[]
+  documentRequirements    DocumentRequirement[]
+  documents               Document[]
+  documentVersions        DocumentVersion[]
+  documentLinks           DocumentLink[]
+  documentAnalyses        DocumentAnalysis[]
+  anamnesisEntries        AnamnesisEntry[]
+  evaluations             TechnicalEvaluation[]
+  evaluationRecs          EvaluationRecommendation[]
+  evaluationDocs          EvaluationDocument[]
+  evaluationAnamnesis     EvaluationAnamnesis[]
 
   @@map("organizations")
 }
@@ -288,6 +299,10 @@ model Project {
   interventions     Intervention[]
   integratedSystems IntegratedSystem[]
   locationSystems   LocationSystem[]
+  documentRequirements DocumentRequirement[]
+  documents            Document[]
+  anamnesisEntries     AnamnesisEntry[]
+  evaluations          TechnicalEvaluation[]
 
   @@unique([organizationId, code])
   @@index([organizationId, clientId])
@@ -449,6 +464,7 @@ model ProjectResponsible {
 
   organization Organization                   @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   assignments  ProjectResponsibleAssignment[]
+  anamnesisEntries AnamnesisEntry[]
 
   @@index([organizationId, name])
   @@index([organizationId, status])
@@ -605,6 +621,8 @@ model CatalogItem {
   integratedSystems IntegratedSystem[]
   locationSystems   LocationSystem[]
   typeFields        CatalogTypeField[]
+  documentLinks     DocumentLink[]
+  anamnesisEntries  AnamnesisEntry[]
 
   @@unique([organizationId, code])
   @@index([organizationId, kind])
@@ -645,6 +663,8 @@ model Component {
   exclusions       ComponentCriterionExclusion[]
   photos           ComponentPhoto[]
   interventionLinks InterventionComponent[]
+  documentLinks     DocumentLink[]
+  anamnesisEntries  AnamnesisEntry[]
 
   @@unique([projectId, tag])
   @@index([organizationId, projectId, status])
@@ -1079,4 +1099,352 @@ model ComponentPhoto {
 
   @@index([componentId])
   @@map("component_photos")
+}
+
+// ═══════════════ MOD-03: Gestão documental e levantamento de dados (RF-023 a RF-031, RF-170, RF-171) ═══════════════
+
+/// Classes de documento exigidas pelo RF-026.
+enum DocumentCategory {
+  PROJECT
+  MANUAL
+  REPORT
+  ART
+  RRT
+  CERTIFICATE
+  OTHER
+
+  @@map("document_category")
+}
+
+/// Situação de um item do checklist documental (RF-025).
+enum DocumentRequestStatus {
+  PENDING
+  REQUESTED
+  RECEIVED
+  UNAVAILABLE
+
+  @@map("document_request_status")
+}
+
+enum AnalysisResult {
+  CONFORMING
+  CONFORMING_WITH_RESERVATIONS
+  NON_CONFORMING
+  NOT_EVALUABLE
+
+  @@map("analysis_result")
+}
+
+enum AnamnesisCategory {
+  USE
+  MAINTENANCE
+  RENOVATION
+  RESPONSIBLE_ACCOUNT
+  OTHER
+
+  @@map("anamnesis_category")
+}
+
+enum AnamnesisSource {
+  INTERVIEW
+  QUESTIONNAIRE
+  DOCUMENT
+  SITE_VISIT
+  OTHER
+
+  @@map("anamnesis_source")
+}
+
+enum EvaluationKind {
+  MAINTENANCE
+  USE
+
+  @@map("evaluation_kind")
+}
+
+enum EvaluationRating {
+  ADEQUATE
+  PARTIALLY_ADEQUATE
+  INADEQUATE
+  NOT_EVALUABLE
+
+  @@map("evaluation_rating")
+}
+
+enum EvaluationStatus {
+  DRAFT
+  FINAL
+
+  @@map("evaluation_status")
+}
+
+enum RecommendationPriority {
+  HIGH
+  MEDIUM
+  LOW
+
+  @@map("recommendation_priority")
+}
+
+/// Tipos de documento da organização (ex.: "Projeto estrutural" → PROJETO). Itens padrão + itens do usuário.
+model DocumentType {
+  id                 String           @id @default(uuid()) @db.Uuid
+  organizationId     String           @map("organization_id") @db.Uuid
+  code               String
+  name               String
+  category           DocumentCategory
+  description        String?
+  requiresExpiry     Boolean          @default(false) @map("requires_expiry")
+  inDefaultChecklist Boolean          @default(false) @map("in_default_checklist")
+  builtin            Boolean          @default(false)
+  sortOrder          Int              @default(0) @map("sort_order")
+  status             RecordStatus     @default(ACTIVE)
+  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  requirements DocumentRequirement[]
+  documents    Document[]
+
+  @@unique([organizationId, code])
+  @@map("document_types")
+}
+
+/// RF-023/025: item do checklist documental do empreendimento e seu controle de recebimento.
+model DocumentRequirement {
+  id                String                @id @default(uuid()) @db.Uuid
+  organizationId    String                @map("organization_id") @db.Uuid
+  projectId         String                @map("project_id") @db.Uuid
+  documentTypeId    String                @map("document_type_id") @db.Uuid
+  title             String
+  description       String?
+  mandatory         Boolean               @default(true)
+  requestStatus     DocumentRequestStatus @default(PENDING) @map("request_status")
+  requestedAt       DateTime?             @map("requested_at") @db.Date
+  requestedFrom     String?               @map("requested_from")
+  dueDate           DateTime?             @map("due_date") @db.Date
+  receivedAt        DateTime?             @map("received_at") @db.Date
+  unavailableReason String?               @map("unavailable_reason")
+  notes             String?
+  sortOrder         Int                   @default(0) @map("sort_order")
+  status            RecordStatus          @default(ACTIVE)
+  createdAt         DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  project      Project      @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  documentType DocumentType @relation(fields: [documentTypeId], references: [id], onDelete: Restrict)
+  documents    Document[]
+
+  @@index([projectId, status])
+  @@map("document_requirements")
+}
+
+/// RF-024/026/028: documento do empreendimento (os arquivos ficam nas versões).
+model Document {
+  id                   String       @id @default(uuid()) @db.Uuid
+  organizationId       String       @map("organization_id") @db.Uuid
+  projectId            String       @map("project_id") @db.Uuid
+  requirementId        String?      @map("requirement_id") @db.Uuid
+  documentTypeId       String       @map("document_type_id") @db.Uuid
+  title                String
+  documentNumber       String?      @map("document_number")
+  issuer               String?
+  technicalResponsible String?      @map("technical_responsible")
+  issueDate            DateTime?    @map("issue_date") @db.Date
+  expiryDate           DateTime?    @map("expiry_date") @db.Date
+  notes                String?
+  status               RecordStatus @default(ACTIVE)
+  createdAt            DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  project      Project               @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  requirement  DocumentRequirement?  @relation(fields: [requirementId], references: [id], onDelete: Restrict)
+  documentType DocumentType          @relation(fields: [documentTypeId], references: [id], onDelete: Restrict)
+  versions     DocumentVersion[]
+  links        DocumentLink[]
+  analyses     DocumentAnalysis[]
+  evaluations  EvaluationDocument[]
+
+  @@index([projectId, status])
+  @@index([projectId, expiryDate])
+  @@map("documents")
+}
+
+/// RF-030: versões imutáveis de um documento (nunca são alteradas nem apagadas).
+model DocumentVersion {
+  id               String   @id @default(uuid()) @db.Uuid
+  organizationId   String   @map("organization_id") @db.Uuid
+  documentId       String   @map("document_id") @db.Uuid
+  versionNumber    Int      @map("version_number")
+  fileName         String   @map("file_name")
+  mimeType         String   @map("mime_type")
+  sizeBytes        Int      @map("size_bytes")
+  sha256           String   @db.VarChar(64)
+  storageKey       String   @unique @map("storage_key")
+  changeNote       String?  @map("change_note")
+  uploadedByUserId String?  @map("uploaded_by_user_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  document     Document           @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  analyses     DocumentAnalysis[]
+
+  @@unique([documentId, versionNumber])
+  @@map("document_versions")
+}
+
+/// RF-029: vínculo do documento com um sistema (do catálogo) ou com um componente.
+model DocumentLink {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  documentId     String   @map("document_id") @db.Uuid
+  systemId       String?  @map("system_id") @db.Uuid
+  componentId    String?  @map("component_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  document     Document     @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  system       CatalogItem? @relation(fields: [systemId], references: [id], onDelete: Restrict)
+  component    Component?   @relation(fields: [componentId], references: [id], onDelete: Restrict)
+
+  @@unique([documentId, systemId])
+  @@unique([documentId, componentId])
+  @@index([componentId])
+  @@map("document_links")
+}
+
+/// RF-027: resultado da análise documental e ressalvas.
+model DocumentAnalysis {
+  id               String         @id @default(uuid()) @db.Uuid
+  organizationId   String         @map("organization_id") @db.Uuid
+  documentId       String         @map("document_id") @db.Uuid
+  versionId        String?        @map("version_id") @db.Uuid
+  result           AnalysisResult
+  summary          String
+  reservations     String?
+  analyzedOn       DateTime       @map("analyzed_on") @db.Date
+  analystName      String?        @map("analyst_name")
+  createdByUserId  String?        @map("created_by_user_id") @db.Uuid
+  status           RecordStatus   @default(ACTIVE)
+  voidReason       String?        @map("void_reason")
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  document     Document         @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  version      DocumentVersion? @relation(fields: [versionId], references: [id], onDelete: Restrict)
+
+  @@index([documentId])
+  @@map("document_analyses")
+}
+
+/// RF-031: anamnese — histórico de uso, manutenção, reformas e relatos dos responsáveis.
+model AnamnesisEntry {
+  id             String            @id @default(uuid()) @db.Uuid
+  organizationId String            @map("organization_id") @db.Uuid
+  projectId      String            @map("project_id") @db.Uuid
+  category       AnamnesisCategory
+  title          String
+  description    String
+  occurredOn     DateTime?         @map("occurred_on") @db.Date
+  periodText     String?           @map("period_text")
+  source         AnamnesisSource   @default(INTERVIEW)
+  informantName  String?           @map("informant_name")
+  informantRole  String?           @map("informant_role")
+  responsibleId  String?           @map("responsible_id") @db.Uuid
+  systemId       String?           @map("system_id") @db.Uuid
+  componentId    String?           @map("component_id") @db.Uuid
+  recordedOn     DateTime          @map("recorded_on") @db.Date
+  status         RecordStatus      @default(ACTIVE)
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  project      Project             @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  responsible  ProjectResponsible? @relation(fields: [responsibleId], references: [id], onDelete: Restrict)
+  system       CatalogItem?        @relation(fields: [systemId], references: [id], onDelete: Restrict)
+  component    Component?          @relation(fields: [componentId], references: [id], onDelete: Restrict)
+  evaluations  EvaluationAnamnesis[]
+
+  @@index([projectId, category])
+  @@map("anamnesis_entries")
+}
+
+/// RF-170 (manutenção) e RF-171 (uso): avaliação fundamentada com limitações, conclusão e recomendações.
+model TechnicalEvaluation {
+  id                String           @id @default(uuid()) @db.Uuid
+  organizationId    String           @map("organization_id") @db.Uuid
+  projectId         String           @map("project_id") @db.Uuid
+  kind              EvaluationKind
+  title             String
+  campaignRef       String?          @map("campaign_ref")
+  evaluatedOn       DateTime         @map("evaluated_on") @db.Date
+  rating            EvaluationRating?
+  basis             String?
+  occupation        String?
+  unavailableInfo   String?          @map("unavailable_info")
+  limitations       String?
+  conclusion        String?
+  evaluationStatus  EvaluationStatus @default(DRAFT) @map("evaluation_status")
+  finalizedAt       DateTime?        @map("finalized_at") @db.Timestamptz(6)
+  finalizedByUserId String?          @map("finalized_by_user_id") @db.Uuid
+  status            RecordStatus     @default(ACTIVE)
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization    Organization               @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  project         Project                    @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  recommendations EvaluationRecommendation[]
+  documents       EvaluationDocument[]
+  anamnesis       EvaluationAnamnesis[]
+
+  @@index([projectId, kind])
+  @@map("technical_evaluations")
+}
+
+model EvaluationRecommendation {
+  id             String                 @id @default(uuid()) @db.Uuid
+  organizationId String                 @map("organization_id") @db.Uuid
+  evaluationId   String                 @map("evaluation_id") @db.Uuid
+  text           String
+  priority       RecommendationPriority @default(MEDIUM)
+  sortOrder      Int                    @default(0) @map("sort_order")
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  evaluation   TechnicalEvaluation @relation(fields: [evaluationId], references: [id], onDelete: Cascade)
+
+  @@index([evaluationId])
+  @@map("evaluation_recommendations")
+}
+
+/// Documentos considerados na avaliação.
+model EvaluationDocument {
+  id             String @id @default(uuid()) @db.Uuid
+  organizationId String @map("organization_id") @db.Uuid
+  evaluationId   String @map("evaluation_id") @db.Uuid
+  documentId     String @map("document_id") @db.Uuid
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  evaluation   TechnicalEvaluation @relation(fields: [evaluationId], references: [id], onDelete: Cascade)
+  document     Document            @relation(fields: [documentId], references: [id], onDelete: Restrict)
+
+  @@unique([evaluationId, documentId])
+  @@map("evaluation_documents")
+}
+
+/// Registros de anamnese considerados na avaliação.
+model EvaluationAnamnesis {
+  id             String @id @default(uuid()) @db.Uuid
+  organizationId String @map("organization_id") @db.Uuid
+  evaluationId   String @map("evaluation_id") @db.Uuid
+  entryId        String @map("entry_id") @db.Uuid
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  evaluation   TechnicalEvaluation @relation(fields: [evaluationId], references: [id], onDelete: Cascade)
+  entry        AnamnesisEntry      @relation(fields: [entryId], references: [id], onDelete: Restrict)
+
+  @@unique([evaluationId, entryId])
+  @@map("evaluation_anamnesis")
 }

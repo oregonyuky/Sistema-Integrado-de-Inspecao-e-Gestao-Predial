@@ -1,9 +1,9 @@
 # O que cada tela faz
 
-Guia das telas do SIIGP (RF01 e MOD-02). Todas exigem login. Perfis: **Administrador** (tudo), **Editor** (cadastra e edita; não desativa itens do catálogo) e **Leitor** (somente consulta). Itens nunca são apagados: são **desativados** e continuam consultáveis.
+Guia das telas do SIIGP (RF01, MOD-02 e MOD-03). Todas exigem login. Perfis: **Administrador** (tudo), **Editor** (cadastra e edita; não desativa itens do catálogo) e **Leitor** (somente consulta). Itens nunca são apagados: são **desativados** e continuam consultáveis.
 
-Menu lateral: Empreendimentos · Clientes · Catálogo técnico · Normas · Manifestações · Responsáveis.
-Abas do empreendimento: Visão geral · Estrutura física · Sistemas · Componentes · Intervenções · Responsáveis · Histórico.
+Menu lateral: Empreendimentos · Clientes · Catálogo técnico · Normas · Manifestações · Tipos de documento · Responsáveis.
+Abas do empreendimento: Visão geral · Estrutura física · Sistemas · Componentes · Intervenções · Documentos · Anamnese · Avaliações · Responsáveis · Histórico.
 
 ---
 
@@ -131,3 +131,71 @@ O campo de texto "Ampliações" do formulário do empreendimento foi mantido par
 ### No celular
 ![Ficha no celular](docs/screenshots/melhoria-mobile-ficha.png)
 Estrutura, Sistemas, Intervenções e a ficha do componente foram verificadas a 390 px de largura, sem rolagem horizontal da página.
+
+---
+
+## Parte 4 — Gestão documental e levantamento de dados (MOD-03)
+
+### Menu › Tipos de documento
+![Tipos de documento](docs/screenshots/mod03-tipos-documento.png)
+Lista os tipos de documento da organização, cada um com uma **classe**: projeto, manual, laudo, ART, RRT, certificado ou outro. São 15 tipos prontos, entre eles projeto arquitetônico, estrutural, elétrico, hidrossanitário e de incêndio, manual de uso, laudo de SPDA, AVCB/CLCB, habite-se e registros de manutenção. Para cada tipo dá para definir:
+- se **exige vencimento**: o documento enviado precisa ter data de validade;
+- se entra no **checklist padrão** (botão "Adicionar documentos padrão").
+
+Os tipos prontos não podem ser alterados. O usuário pode criar os seus e desativá-los.
+
+### Empreendimento › Documentos
+![Documentos](docs/screenshots/mod03-documentos.png)
+- **Resumo no topo**: quantos itens estão no checklist, pendentes, solicitados, recebidos e indisponíveis, e quantos documentos estão vencidos ou vencem em até 30 dias.
+- **Checklist documental**: os documentos que a inspeção precisa. "Adicionar documentos padrão" inclui os tipos marcados como padrão sem duplicar os que já estão na lista, e "Novo item" acrescenta um item avulso. Cada item tem uma **situação**:
+  - **Pendente**;
+  - **Solicitado**, com data, a quem foi pedido e prazo. Quando o prazo passa, aparece "prazo vencido";
+  - **Recebido**, com data;
+  - **Indisponível**, com motivo obrigatório (ex.: "a construtora não entregou o projeto elétrico").
+
+  Ao enviar um arquivo pelo item (botão "Enviar arquivo"), o item passa para Recebido. Uma data de situação nunca pode ser futura.
+- **Documentos do empreendimento**: busca por título, número ou emissor, com filtros de classe e de validade. Mostra a validade, a versão atual (com link para baixar) e o resultado da última análise.
+
+**Enviar documento** aceita PDF, imagens (PNG, JPG, WEBP), planilhas (XLSX, XLS, CSV), DOCX e TXT. O tipo do arquivo é conferido pelo conteúdo, não só pela extensão. O documento guarda tipo, título, número, emissor, responsável técnico, emissão, vencimento e o item do checklist que ele atende.
+
+### Ficha do documento
+![Ficha do documento](docs/screenshots/mod03-documento-detalhe.png)
+- **Validade**: válido, vence em até 30 dias (mostra quantos dias faltam), vencido, vencimento não informado (quando o tipo exige) ou sem validade.
+- **Versões**: "Enviar versão" acrescenta um novo arquivo com a nota "o que mudou". As versões anteriores ficam guardadas e podem ser baixadas. Uma versão nunca é alterada nem apagada, e o banco de dados impede isso.
+- **Análise documental**: o resultado pode ser conforme, conforme com ressalvas (as ressalvas são obrigatórias), não conforme ou não avaliável, com data, analista, versão analisada e texto. Uma análise não se edita: para corrigir, ela é **anulada com motivo** e uma nova é registrada. A anulada continua visível.
+- **Vínculos**: ligam o documento a um sistema do empreendimento ou a um componente. O documento passa a aparecer na ficha do componente (abaixo).
+
+### Ficha do componente › Documentos
+![Documentos na ficha do componente](docs/screenshots/mod03-componente-documentos.png)
+Mostra os documentos vinculados ao componente e também os vinculados ao sistema dele, indicando de onde vem o vínculo e a validade.
+
+### Empreendimento › Anamnese
+![Anamnese](docs/screenshots/mod03-anamnese.png)
+Registra o histórico de **uso, manutenção, reformas** e os **relatos dos responsáveis**. Cada registro tem:
+- assunto, título e relato;
+- data do fato ou período aproximado ("desde 2022");
+- fonte da informação: entrevista, questionário, documento, vistoria ou outra;
+- quem informou: um responsável cadastrado ou um nome digitado, com a função. Isso é obrigatório no assunto "Relato de responsável";
+- opcionalmente, o sistema e o componente relacionados.
+
+Os registros aparecem agrupados por assunto. O painel "Já registrado em outras abas" mostra os marcos do **Histórico** e as **Intervenções**, para não repetir informação.
+
+### Empreendimento › Avaliações (manutenção e uso)
+![Avaliação finalizada](docs/screenshots/mod03-avaliacao-final.png)
+Há dois tipos: **Avaliação da manutenção** (RF-170) e **Avaliação do uso** (RF-171). Cada avaliação tem:
+- conceito: adequado, parcialmente adequado, inadequado ou não avaliável;
+- fundamentação;
+- ocupação e uso observados (só na avaliação do uso);
+- informações indisponíveis;
+- limitações;
+- conclusão;
+- recomendações com prioridade alta, média ou baixa;
+- os documentos e registros de anamnese considerados.
+
+![Formulário da avaliação](docs/screenshots/mod03-avaliacao-modal.png)
+A avaliação começa como **rascunho**, que pode ser salvo incompleto. **Finalizar** exige conceito, fundamentação e conclusão, e diz o que falta. Depois de finalizada, a avaliação fica travada no sistema e no banco de dados. O campo **"Campanha / referência da inspeção"** é texto livre, porque o cadastro de campanhas (RF-032) ainda não existe.
+
+### No celular
+![Documentos no celular](docs/screenshots/mod03-mobile-documentos.png)
+Documentos, Anamnese e Avaliações foram verificadas a 390 px de largura, sem rolagem horizontal da página.
+

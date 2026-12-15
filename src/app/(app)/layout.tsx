@@ -12,6 +12,7 @@ const NAV = [
   { href: "/catalogo", label: "Catálogo técnico" },
   { href: "/normas", label: "Normas" },
   { href: "/manifestacoes", label: "Manifestações" },
+  { href: "/tipos-documento", label: "Tipos de documento" },
   { href: "/responsaveis", label: "Responsáveis" },
 ];
 

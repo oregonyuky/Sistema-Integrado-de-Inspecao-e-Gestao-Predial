@@ -20,7 +20,7 @@ npm test                        # exige TEST_DATABASE_URL apontando para um banc
 ```
 Anexos são gravados em `STORAGE_DIR` (fora de `public/`) e só são servidos por `/api/attachments/:id`, autenticado.
 
-> 📖 Guia completo de todas as telas (RF01, MOD-02 e melhorias): **[README-TELAS.md](README-TELAS.md)**
+> 📖 Guia completo de todas as telas (RF01, MOD-02, melhorias e MOD-03): **[README-TELAS.md](README-TELAS.md)**
 
 ## Telas do sistema e como funcionam
 
@@ -197,3 +197,88 @@ Nada é apagado nem convertido. Os componentes antigos continuam funcionando sem
 - O componente só tem um local. Uma tubulação que atravessa pavimentos é cadastrada por trecho em cada pavimento, e os trechos são ligados pelo sistema integrado.
 - Ao editar uma intervenção, a lista de áreas e de componentes é regravada inteira. A mudança fica na auditoria, mas a tela não mostra o histórico de cada linha.
 - Os tipos de área personalizados não aparecem dentro de edificações.
+
+---
+
+# MOD-03 — Gestão documental e levantamento de dados
+
+Telas explicadas em [README-TELAS.md](README-TELAS.md#parte-4--gestão-documental-e-levantamento-de-dados-mod-03). Para atualizar um clone existente:
+```bash
+git pull && npm install && npx prisma generate
+npm run db:migrate        # aplica 2 migrações novas: 20261215000000_documents e 20261215000100_documents_integrity
+npm run db:seed:demo      # opcional: no ATENAS, cria checklist, 2 documentos, 3 registros de anamnese e 1 avaliação em rascunho (só uma vez)
+npm run dev
+```
+
+## Situação dos requisitos
+| RF | Requisito | Situação |
+|---|---|---|
+| RF-023 | Checklist documental | Implementado (itens padrão por tipo + itens avulsos) |
+| RF-024 | Upload de PDF, imagens e planilhas | Implementado (PDF, PNG, JPG, WEBP, XLSX, XLS, CSV, DOCX, TXT; tipo conferido pelo conteúdo do arquivo) |
+| RF-025 | Controle de recebimento | Implementado (pendente, solicitado, recebido, indisponível com motivo; prazo vencido) |
+| RF-026 | Classificação de documentos | Implementado (projeto, manual, laudo, ART, RRT, certificado, outro; tipos prontos + tipos do usuário) |
+| RF-027 | Análise documental e ressalvas | Implementado (análises imutáveis; correção por anulação com motivo) |
+| RF-028 | Controle de validade | Implementado (válido, a vencer em 30 dias, vencido, vencimento não informado) |
+| RF-029 | Vínculo com sistemas e componentes | Implementado (aparece na ficha do componente) |
+| RF-030 | Histórico e versões | Implementado (versões imutáveis no banco + auditoria) |
+| RF-031 | Anamnese | Implementado |
+| RF-170 | Avaliação da manutenção | Implementado; **vínculo com a campanha PARCIAL** (texto livre) |
+| RF-171 | Avaliação do uso | Implementado; **vínculo com a campanha PARCIAL** (texto livre) |
+
+A especificação pede a avaliação "vinculada à campanha", mas o cadastro de campanhas (RF-032) e o RF-084 ainda não existem. Por isso o campo "Campanha / referência da inspeção" é texto livre. Quando a campanha existir, ele deve virar um vínculo de verdade.
+
+## Regras garantidas também no banco de dados
+- Uma versão de arquivo não pode ser alterada nem apagada.
+- Uma avaliação finalizada não pode ser alterada, e as recomendações e fontes dela também não.
+- Uma análise só pode ser anulada com motivo, e o resultado "conforme com ressalvas" exige as ressalvas.
+- Situação "indisponível" exige motivo, "solicitado" exige data e "recebido" exige data.
+- O vencimento não pode ser anterior à emissão.
+- O vínculo aponta para um sistema **ou** um componente, e o componente precisa ser do mesmo empreendimento.
+- O responsável, o sistema e o componente citados na anamnese precisam ser da mesma organização e do mesmo empreendimento.
+
+## Tabelas e API
+11 tabelas novas: `document_types`, `document_requirements`, `documents`, `document_versions`, `document_links`, `document_analyses`, `anamnesis_entries`, `technical_evaluations`, `evaluation_recommendations`, `evaluation_documents` e `evaluation_anamnesis`.
+
+29 rotas novas:
+- `/api/document-types`;
+- `/api/projects/:id/document-requirements` (+ `/defaults`), `/api/document-requirements/:id` (+ `/status`);
+- `/api/projects/:id/documents` (envio em multipart), `/api/documents/:id` (+ `/versions`, `/analyses`, `/links`);
+- `/api/document-versions/:id/file` (download autenticado), `/api/document-analyses/:id/void`, `/api/document-links/:id`;
+- `/api/projects/:id/anamnesis`, `/api/anamnesis/:id`;
+- `/api/projects/:id/evaluations`, `/api/evaluations/:id` (+ `/finalize`);
+- as ações `deactivate` e `reactivate`.
+
+## Testes executados
+`npm test`: **188 testes passando** contra PostgreSQL real, dos quais 24 são do MOD-03. Eles cobrem:
+- tipos de arquivo aceitos e recusados;
+- checklist e situação;
+- validade;
+- versões e a imutabilidade delas no banco;
+- análise e anulação;
+- vínculos;
+- anamnese;
+- rascunho, finalização e trava da avaliação;
+- permissões do Leitor;
+- isolamento entre organizações.
+
+`tsc --noEmit` e `next build` passaram sem erros. As 10 migrações foram aplicadas em um banco novo com um usuário sem permissão de criar no banco, e o `db:seed:demo` rodou duas vezes nesse banco sem duplicar dados.
+
+A interface foi percorrida por um script Playwright não versionado (Chromium, desktop e 390 px):
+- enviar documento;
+- nova versão;
+- vínculo;
+- análise;
+- anamnese, incluindo o erro de relato sem informante;
+- avaliação do uso, incluindo o erro ao finalizar incompleta e depois a finalização;
+- documentos na ficha do componente.
+
+## Limitações do MOD-03
+- O vínculo com a campanha é texto livre (acima).
+- Não há aviso automático (e-mail ou notificação) de documento vencendo. O aviso aparece só nas telas, e o cálculo usa a data de hoje no fuso `APP_TIMEZONE`.
+- Não há visualização do arquivo dentro do sistema: o arquivo é baixado. Também não há leitura de texto (OCR) nem busca dentro do conteúdo dos arquivos.
+- O limite é de 15 MB por arquivo. Os arquivos ficam em `STORAGE_DIR`, em disco local. No branch `Render` eles ficam no banco.
+- A avaliação finalizada não pode ser reaberta. Para corrigir, registre uma nova e desative a anterior.
+- A anamnese não substitui o Histórico nem as Intervenções do RF01: a aba mostra os dois como "outras fontes", sem copiar os dados.
+- Não há relatório ou laudo impresso das avaliações. Isso fica para o módulo de laudos.
+- Ajuste de layout: a classe `stack` usada como contêiner de várias telas antigas não tinha espaçamento definido. Agora tem 16 px entre blocos, e as regras de "tabela vira cartões" no celular valem só para tabelas. Isso muda levemente o espaçamento de telas do MOD-02 (Componentes, Sistemas, Intervenções, Normas).
+

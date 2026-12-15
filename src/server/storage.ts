@@ -22,6 +22,7 @@ const ALLOWED: Record<string, { mime: string[]; magic?: (b: Buffer) => boolean }
   ".txt": { mime: ["text/plain"] },
   ".csv": { mime: ["text/csv", "application/vnd.ms-excel", "text/plain"] },
   ".docx": { mime: ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"], magic: (b) => b[0] === 0x50 && b[1] === 0x4b },
+  ".xls": { mime: ["application/vnd.ms-excel"], magic: (b) => b[0] === 0xd0 && b[1] === 0xcf && b[2] === 0x11 && b[3] === 0xe0 },
   ".xlsx": { mime: ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"], magic: (b) => b[0] === 0x50 && b[1] === 0x4b },
 };
 

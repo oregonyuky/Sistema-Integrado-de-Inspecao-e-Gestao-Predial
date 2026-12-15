@@ -7,6 +7,7 @@ import { ComponentModal, type CompData } from "@/components/ComponentModal";
 import { CriterionModal } from "@/components/CatalogModals";
 import type { Criterion } from "@/components/catalog-types";
 import { Empty, ErrorBox, Loading, SelectField, StatusBadge, TextField, useAction, useCan, useConfirm, useFetch, useToast } from "@/ui/kit";
+import { ValidityBadge, type Validity } from "@/components/doc-ui";
 import { criterionResponseLabels, interventionProgressLabels } from "@/lib/labels";
 
 type Field = { id: string; code: string; label: string; kind: "TEXT" | "NUMBER" | "DATE" | "BOOLEAN" | "SELECT"; unit: string | null; options: string[]; required: boolean };
@@ -19,6 +20,7 @@ type Detail = CompData & {
   fields: Field[];
   inspection: { inherited: Inherited[]; own: (Criterion & { componentId: string })[] };
   photos: { id: string; fileName: string; caption: string | null; url: string; createdAt: string }[];
+  documents: { id: string; title: string; type: string; validity: Validity; via: "COMPONENT" | "SYSTEM" }[];
   interventions: { id: string; name: string; type: string; progress: keyof typeof interventionProgressLabels; startDate: string | null; endDate: string | null; status: string }[];
 };
 type Hist = { items: { id: string; action: string; createdAt: string; user: string | null }[]; sources: { cadastro: boolean; inspecoes: boolean; ocorrencias: boolean } };
@@ -153,6 +155,14 @@ export default function ComponentDetailPage({ params }: { params: Promise<{ cid:
           <div className="c4"><TextField label="Legenda" name="caption" value={caption} onChange={setCaption} maxLength={300} placeholder="Ex.: Face norte" /></div>
           <div className="c3"><button type="button" className="btn btn-primary" disabled={uploading} onClick={upload}>{uploading ? "Enviando…" : "Adicionar foto"}</button></div>
         </div>}
+      </section>
+
+      <section className="panel"><h2>Documentos</h2>
+        {!data.documents.length ? <p className="muted">Nenhum documento vinculado a este componente ou ao sistema dele.</p> : (
+          <ul className="rowlist">{data.documents.map((d) => (
+            <li key={d.id}><span><Link href={`/empreendimentos/${project.id}/documentos/${d.id}`}><b>{d.title}</b></Link> <span className="muted">· {d.type} · {d.via === "COMPONENT" ? "vinculado ao componente" : "vinculado ao sistema"}</span></span>
+              <ValidityBadge v={d.validity} /></li>))}</ul>)}
+        <div className="actions" style={{ marginTop: 10 }}><Link className="btn btn-sm" href={`/empreendimentos/${project.id}/documentos`}>Ir para Documentos</Link></div>
       </section>
 
       <section className="panel"><h2>Intervenções</h2>

@@ -17,6 +17,14 @@ import {
   FieldKind,
   InterventionProgress,
   OptionList,
+  DocumentCategory,
+  DocumentRequestStatus,
+  AnalysisResult,
+  AnamnesisCategory,
+  AnamnesisSource,
+  EvaluationKind,
+  EvaluationRating,
+  RecommendationPriority,
 } from "@prisma/client";
 import { BR_STATES, isValidCNPJ, isValidCPF, normalizeDocument } from "@/lib/document";
 
@@ -538,3 +546,116 @@ export const typeFieldSchema = z
 export const componentParamsSchema = z.object({ params: z.record(z.unknown()) });
 export const exclusionSchema = z.object({ reason: optText(500) });
 export const photoCaptionSchema = optText(300);
+
+// ═════════════ MOD-03: gestão documental e levantamento de dados ═════════════
+
+export const documentTypeSchema = z.object({
+  name: reqText(200),
+  code: code.optional(),
+  category: nativeEnum(DocumentCategory, "Selecione a classe do documento."),
+  description: optText(2000),
+  requiresExpiry: z.boolean().optional().default(false),
+  inDefaultChecklist: z.boolean().optional().default(false),
+});
+
+export const requirementSchema = z.object({
+  documentTypeId: uuid,
+  title: optText(200),
+  description: optText(2000),
+  mandatory: z.boolean().optional().default(true),
+  dueDate: optIsoDate,
+  notes: optText(2000),
+});
+export const requirementStatusSchema = z
+  .object({
+    requestStatus: nativeEnum(DocumentRequestStatus, "Selecione a situação."),
+    date: optIsoDate,
+    requestedFrom: optText(200),
+    dueDate: optIsoDate,
+    reason: optText(1000),
+    notes: optText(2000),
+  })
+  .superRefine((v, c) => {
+    if (v.requestStatus === "UNAVAILABLE" && !v.reason) c.addIssue({ code: "custom", path: ["reason"], message: "Informe por que o documento está indisponível." });
+  });
+
+export const documentMetaSchema = z
+  .object({
+    documentTypeId: uuid,
+    requirementId: uuid.nullish().transform((v) => v ?? null),
+    title: reqText(300),
+    documentNumber: optText(100),
+    issuer: optText(200),
+    technicalResponsible: optText(200),
+    issueDate: optIsoDate,
+    expiryDate: optIsoDate,
+    notes: optText(4000),
+  })
+  .superRefine((v, c) => {
+    if (v.issueDate && v.expiryDate && v.expiryDate < v.issueDate) c.addIssue({ code: "custom", path: ["expiryDate"], message: "O vencimento não pode ser anterior à emissão." });
+  });
+export const documentQuery = z.object({
+  q: z.string().trim().max(200).optional(),
+  category: nativeEnum(DocumentCategory, "Classe inválida.").optional(),
+  documentTypeId: z.string().uuid().optional(),
+  validity: z.enum(["EXPIRED", "EXPIRING", "VALID", "MISSING", "NONE"]).optional(),
+  systemId: z.string().uuid().optional(),
+  componentId: z.string().uuid().optional(),
+  status: statusFilter,
+});
+export const documentLinkSchema = z
+  .object({ systemId: uuid.nullish().transform((v) => v ?? null), componentId: uuid.nullish().transform((v) => v ?? null) })
+  .superRefine((v, c) => {
+    if (!v.systemId === !v.componentId) c.addIssue({ code: "custom", path: ["systemId"], message: "Escolha um sistema ou um componente." });
+  });
+export const analysisSchema = z.object({
+  versionId: uuid.nullish().transform((v) => v ?? null),
+  result: nativeEnum(AnalysisResult, "Selecione o resultado."),
+  summary: reqText(4000),
+  reservations: optText(4000),
+  analyzedOn: isoDate,
+  analystName: optText(200),
+});
+export const analysisVoidSchema = z.object({ reason: reqText(500) });
+
+export const anamnesisSchema = z
+  .object({
+    category: nativeEnum(AnamnesisCategory, "Selecione o assunto."),
+    title: reqText(200),
+    description: reqText(8000),
+    occurredOn: optIsoDate,
+    periodText: optText(100),
+    source: nativeEnum(AnamnesisSource, "Selecione a fonte.").optional().default("INTERVIEW"),
+    informantName: optText(200),
+    informantRole: optText(200),
+    responsibleId: uuid.nullish().transform((v) => v ?? null),
+    systemId: uuid.nullish().transform((v) => v ?? null),
+    componentId: uuid.nullish().transform((v) => v ?? null),
+    recordedOn: optIsoDate,
+  })
+  .superRefine((v, c) => {
+    if (v.category === "RESPONSIBLE_ACCOUNT" && !v.informantName && !v.responsibleId)
+      c.addIssue({ code: "custom", path: ["informantName"], message: "Informe quem fez o relato." });
+  });
+export const anamnesisQuery = z.object({ category: nativeEnum(AnamnesisCategory, "Assunto inválido.").optional(), status: statusFilter });
+
+export const evaluationSchema = z.object({
+  kind: nativeEnum(EvaluationKind, "Selecione o tipo de avaliação."),
+  title: reqText(200),
+  campaignRef: optText(200),
+  evaluatedOn: isoDate,
+  rating: nativeEnum(EvaluationRating, "Selecione o conceito.").nullish().transform((v) => v ?? null),
+  basis: optText(10000),
+  occupation: optText(4000),
+  unavailableInfo: optText(4000),
+  limitations: optText(4000),
+  conclusion: optText(10000),
+  recommendations: z
+    .array(z.object({ text: reqText(2000), priority: nativeEnum(RecommendationPriority, "Prioridade inválida.").optional().default("MEDIUM") }))
+    .max(50, "Máximo de 50 recomendações.")
+    .optional()
+    .default([]),
+  documentIds: z.array(uuid).max(200).optional().default([]),
+  anamnesisIds: z.array(uuid).max(200).optional().default([]),
+});
+export const evaluationQuery = z.object({ kind: nativeEnum(EvaluationKind, "Tipo inválido.").optional(), status: statusFilter });

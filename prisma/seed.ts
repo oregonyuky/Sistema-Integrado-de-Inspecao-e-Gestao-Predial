@@ -12,6 +12,10 @@ import { createBuilding } from "../src/server/services/buildings";
 import { createLocation } from "../src/server/services/locations";
 import { createAssignment } from "../src/server/services/responsibles";
 import { createHistory } from "../src/server/services/history";
+import { addAnalysis, applyDefaultChecklist, createDocument, listDocumentTypes, listRequirements, setRequirementStatus } from "../src/server/services/documents";
+import { createAnamnesis } from "../src/server/services/anamnesis";
+import { createEvaluation } from "../src/server/services/evaluations";
+import { todayISO } from "../src/lib/dates";
 
 const slug = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
 
@@ -37,8 +41,10 @@ async function main() {
   if (!process.argv.includes("--demo")) return;
 
   const ctx: Ctx = { organizationId: org.id, userId: admin.id, role: "ADMIN" };
-  if (await db.project.findFirst({ where: { organizationId: org.id, code: "ATENAS" } })) {
+  const existing = await db.project.findFirst({ where: { organizationId: org.id, code: "ATENAS" } });
+  if (existing) {
     console.log("Dados de demonstração já existem.");
+    await demoMod03(ctx, existing.id);
     return;
   }
   const client = await createClient(ctx, { personType: "LEGAL_ENTITY", name: "Construtora Atenas Ltda", tradeName: "Atenas", document: "11222333000181", email: "contato@atenas.example", city: "São Paulo", state: "SP" });
@@ -75,7 +81,57 @@ async function main() {
   await createAssignment(ctx, project.id, { responsible: { name: "Boa Vista Administradora", companyName: "Boa Vista Adm. Ltda" }, role: "ADMINISTRATOR", startDate: "2022-03-15" });
   await createHistory(ctx, project.id, { category: "CONSTRUCTION", title: "Habite-se emitido", occurredOn: "2008-11-20", description: "Conclusão da obra e entrega das unidades." });
   await createHistory(ctx, project.id, { category: "RENOVATION", title: "Pintura das fachadas", occurredOn: "2019-05-10" });
+  await demoMod03(ctx, project.id);
   console.log("Dados de demonstração criados (organização:", org.name + ").");
+}
+
+/** PDF mínimo e válido, com uma linha de texto, para os documentos de demonstração. */
+function demoPdf(text: string) {
+  const content = `BT /F1 14 Tf 72 760 Td (${text.replace(/[()\\]/g, "")}) Tj ET`;
+  const objs = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  ];
+  let out = "%PDF-1.4\n"; const offs: number[] = [];
+  objs.forEach((o, i) => { offs.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const xref = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offs.map((o) => String(o).padStart(10, "0") + " 00000 n \n").join("")}`;
+  out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(out, "latin1");
+}
+
+/** MOD-03: checklist, alguns documentos, anamnese e uma avaliação em rascunho. Só roda uma vez por empreendimento. */
+async function demoMod03(ctx: Ctx, projectId: string) {
+  if ((await db.anamnesisEntry.count({ where: { projectId } })) || (await db.document.count({ where: { projectId } }))) return;
+  await applyDefaultChecklist(ctx, projectId);
+  const types = await listDocumentTypes(ctx, { status: "ACTIVE" });
+  const typeId = (code: string) => types.find((t) => t.code === code)!.id;
+  const reqs = (await listRequirements(ctx, projectId)).items;
+  const req = (code: string) => reqs.find((r) => r.documentType.id === typeId(code));
+  const t0 = todayISO();
+  const plus = (days: number) => new Date(Date.parse(t0 + "T12:00:00Z") + days * 86400000).toISOString().slice(0, 10);
+
+  const manual = await createDocument(ctx, projectId, { documentTypeId: typeId("MANUAL_USO"), requirementId: req("MANUAL_USO")?.id ?? null, title: "Manual de uso, operação e manutenção", issuer: "Construtora Atenas Ltda", issueDate: "2008-11-01" },
+    { name: "manual-uso-operacao.pdf", type: "application/pdf", data: demoPdf("Manual de uso, operacao e manutencao - demonstracao") });
+  await addAnalysis(ctx, manual.id, { result: "CONFORMING_WITH_RESERVATIONS", analyzedOn: t0, analystName: "Eng. responsável", summary: "Manual apresentado e coerente com os sistemas existentes.", reservations: "Não contempla o sistema de automação do portão instalado em 2021." });
+  const avcb = req("CERT_BOMBEIROS");
+  await createDocument(ctx, projectId, { documentTypeId: typeId("CERT_BOMBEIROS"), requirementId: avcb?.id ?? null, title: "AVCB — Auto de Vistoria do Corpo de Bombeiros", documentNumber: "AVCB 000000-0", issueDate: plus(-1080), expiryDate: plus(20) },
+    { name: "avcb.pdf", type: "application/pdf", data: demoPdf("AVCB - documento de demonstracao") });
+  const spda = req("LAUDO_SPDA");
+  if (spda) await setRequirementStatus(ctx, spda.id, { requestStatus: "REQUESTED", date: t0, requestedFrom: "Boa Vista Administradora", dueDate: plus(15) });
+  const ele = req("PROJ_ELE");
+  if (ele) await setRequirementStatus(ctx, ele.id, { requestStatus: "UNAVAILABLE", reason: "A administradora informou que o projeto elétrico original não foi entregue pela construtora." });
+
+  await createAnamnesis(ctx, projectId, { category: "MAINTENANCE", source: "INTERVIEW", title: "Limpeza dos reservatórios", description: "A síndica informou que a limpeza dos reservatórios é feita a cada seis meses por empresa contratada, com comprovantes guardados na administração.", periodText: "desde 2022", informantName: "Maria Souza", informantRole: "Síndica" });
+  await createAnamnesis(ctx, projectId, { category: "USE", source: "SITE_VISIT", title: "Salão de festas usado como academia", description: "O antigo salão de festas do Bloco 01 passou a ser usado como academia, com equipamentos sobre o piso original.", periodText: "desde 2023" });
+  await createAnamnesis(ctx, projectId, { category: "RENOVATION", source: "INTERVIEW", title: "Troca de revestimento em apartamentos", description: "Moradores relatam reformas internas com troca de piso em vários apartamentos, sem registro de ART/RRT na administração.", informantName: "Zelador", informantRole: "Zelador" });
+  await createEvaluation(ctx, projectId, { kind: "MAINTENANCE", title: "Avaliação da manutenção — demonstração", evaluatedOn: t0, campaignRef: "Inspeção predial (demonstração)",
+    basis: "Analisados o manual de uso e os relatos da síndica sobre a rotina de manutenção.", unavailableInfo: "Projeto elétrico original e plano de manutenção formal.", limitations: "Unidades privativas não vistoriadas.",
+    recommendations: [{ text: "Elaborar plano de manutenção conforme a ABNT NBR 5674.", priority: "HIGH" }, { text: "Renovar o AVCB antes do vencimento.", priority: "HIGH" }] });
+  console.log("Dados de demonstração do MOD-03 criados.");
 }
 
 main()
