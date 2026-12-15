@@ -20,7 +20,7 @@ npm test                        # exige TEST_DATABASE_URL apontando para um banc
 ```
 Anexos são gravados em `STORAGE_DIR` (fora de `public/`) e só são servidos por `/api/attachments/:id`, autenticado.
 
-> 📖 Guia completo de todas as telas (RF01, MOD-02, melhorias, MOD-03 e MOD-04): **[README-TELAS.md](README-TELAS.md)**
+> 📖 Guia completo de todas as telas (RF01, MOD-02, melhorias e MOD-03 a MOD-05): **[README-TELAS.md](README-TELAS.md)**
 
 ## Telas do sistema e como funcionam
 
@@ -388,8 +388,105 @@ As telas web novas não têm rolagem horizontal a 390 px.
 - Não há transcrição automática do áudio (RF-041 parcial).
 - Fotos e áudios de **outras pessoas** só aparecem no app com conexão. Sem conexão aparecem só os dados (legenda, quem registrou). As fotos tiradas no próprio aparelho ficam disponíveis offline.
 - Os arquivos ficam no aparelho até a campanha ser removida dele ("Remover do aparelho").
-- Não existe tela de cadastro de usuários (não faz parte do que foi pedido até agora). A equipe é escolhida entre os usuários que já existem, e hoje o seed cria só o administrador.
+- ~~Não existe tela de cadastro de usuários.~~ Resolvido no MOD-05: há uma tela mínima de Usuários (só administrador).
 - Na web, os registros de campo são só para consulta. A edição é feita no app de campo, que também funciona no computador.
 - Uma nova anotação substitui a anterior na exibição. A anterior fica guardada no banco.
 - O vínculo "campanha" das avaliações do MOD-03 (RF-170/171) **continua em texto livre**: ainda não foi ligado às campanhas criadas aqui.
+
+---
+
+# MOD-05 — Caracterização e classificação de ocorrências
+
+Telas explicadas em [README-TELAS.md](README-TELAS.md#parte-6--caracterização-e-classificação-de-ocorrências-mod-05). Para atualizar um clone existente:
+```bash
+git pull && npm install && npx prisma generate
+npm run db:migrate        # aplica 2 migrações novas: 20261228000000_occurrence_analysis e 20261228000100_occurrence_analysis_integrity
+npm run db:seed:demo      # opcional: cria a revisora técnica de demonstração revisor.demo@example.com (mesma senha do administrador)
+npm run build && npm start
+```
+As ocorrências que já existiam recebem o código OCR-000001, OCR-000002… na própria migração.
+
+> ⚠️ O usuário `revisor.demo@example.com` existe só para demonstrar a validação, que exige uma pessoa diferente de quem enviou o diagnóstico. Desative-o na tela **Usuários** fora de demonstrações.
+
+## Situação dos requisitos
+| RF | Requisito | Situação |
+|---|---|---|
+| RF-054 | ID único e permanente da ocorrência | Implementado (OCR-000001, gerado e protegido pelo banco, independente do componente) |
+| RF-055 | Classificação normativa, com não conformidades documentais separadas | Implementado: tipo de irregularidade, seções da biblioteca de normas, referência em texto e classificações técnicas do MOD-02. As NC documentais ficam em outra tabela e outra lista (NCD-000001) |
+| RF-056 | Selecionar ou descrever a manifestação | Implementado (catálogo ou texto, na web e no app de campo) |
+| RF-057 | Vínculo com componente e ponto específico | Implementado (componente, local do ponto, descrição do ponto e GPS) |
+| RF-058 | Extensão, intensidade e distribuição | Implementado, com "não se aplica" (web e app de campo) |
+| RF-059 | Hipótese fundamentada ou causa indeterminada | Implementado. Testado que registrar a causa não cria diagnóstico |
+| RF-060 | Mecanismo de deterioração | Implementado (identificado ou hipótese) |
+| RF-061 | Efeitos observados e potenciais | Implementado |
+| RF-062 | Riscos à segurança, habitabilidade e funcionalidade | Implementado (nível por dimensão e descrição; filtro por risco) |
+| RF-063 | Evolução, evidências temporais ou não avaliada | Implementado, com vínculo à mesma ocorrência em campanha anterior |
+| RF-064 | Fotos, documentos e medições como evidências | Implementado (inclui áudios) |
+| RF-065 | Investigação complementar | Implementado (necessidade, encaminhamento, prazo, resultado e laudo) |
+| RF-066 | Conclusão técnica ou investigação inconclusiva fundamentada | Implementado. Exige causa registrada e, se conclusivo, ao menos uma evidência |
+| RF-067 | Prognóstico | Implementado (evolução provável e consequências, com fundamentação obrigatória) |
+| RF-068 | Revisão e aprovação por profissional autorizado | Implementado: revisor técnico com registro CREA/CAU, diferente de quem enviou. **PARCIAL quanto ao RF-153**, que não existe: a "autorização" é uma marcação feita pelo administrador, **sem conferência do registro no CREA/CAU** |
+
+**Tipos de irregularidade padrão.** A lista que já vem cadastrada é: anomalia endógena, exógena, natural e funcional, e falha de uso, operação ou manutenção. Ela segue a divisão em anomalias e falhas usada na literatura de inspeção predial ligada à ABNT NBR 16747. **Não transcrevi texto da norma.** A equipe técnica deve conferir essa lista com a edição da norma que usa e acrescentar tipos pelo botão "+ Novo tipo".
+
+## Regras garantidas também no banco de dados
+- O código OCR/NCD é gerado pelo banco e não pode ser alterado.
+- Hipótese de causa exige descrição e fundamentação. Causa indeterminada exige justificativa. Mecanismo exige descrição. Evolução exige evidência ou motivo. Extensão com valor exige unidade.
+- Ponto da ocorrência só pode ser um local do mesmo empreendimento. A ocorrência anterior precisa ser do mesmo componente, em outra campanha. Documentos ligados precisam ser do mesmo empreendimento.
+- Diagnóstico enviado ou aprovado precisa estar completo. Aprovação só por revisor técnico ativo, diferente de quem enviou, com o registro gravado.
+- Diagnóstico enviado ou aprovado não muda. O aprovado só pode virar "substituído". Fica no máximo um aprovado e um em elaboração por ocorrência.
+- Diagnósticos, pareceres de revisão, investigações e não conformidades não são apagados.
+- Revisor técnico precisa ter o registro profissional preenchido.
+
+## Tabelas e API
+7 tabelas novas: `occurrence_classifications`, `occurrence_norm_sections`, `occurrence_documents`, `occurrence_investigations`, `occurrence_diagnoses`, `diagnosis_reviews` e `document_nonconformities`. Também ganharam colunas novas:
+- `field_occurrences`: código e caracterização;
+- `users`: `technical_reviewer` e `professional_registry`;
+- a lista de opções ganhou o valor `IRREGULARITY_TYPE`.
+
+21 rotas novas:
+- `/api/projects/:id/occurrences`;
+- `/api/occurrences/:id` (+ `/evidence`, `/documents`, `/investigations`, `/diagnoses`);
+- `/api/occurrence-documents/:id`, `/api/occurrence-investigations/:id`;
+- `/api/diagnoses/:id` (+ `/submit`, `/review`);
+- `/api/projects/:id/nonconformities`, `/api/nonconformities/:id` (+ `/resolve`, `/reopen`, `/deactivate`, `/reactivate`);
+- `/api/admin/users` (+ `:id`, `/deactivate`, `/reactivate`).
+
+## Testes executados
+`npm test`: **228 testes passando** contra PostgreSQL real, dos quais 16 são do MOD-05. Eles cobrem:
+- IDs distintos e permanentes para duas ocorrências do mesmo componente;
+- manifestação do catálogo e descrita;
+- tipo de irregularidade, normas e uma classificação por tipo;
+- ponto de outro empreendimento recusado;
+- caracterização, inclusive pelo app de campo;
+- causa sem gerar diagnóstico;
+- riscos e filtro;
+- evolução ligada à campanha anterior;
+- evidências de outro componente recusadas;
+- investigação com as regras de encaminhamento e conclusão;
+- diagnóstico inconclusivo, prognóstico sem fundamentação, conclusivo sem evidência;
+- validação: sem registro, quem enviou, devolução sem comentário;
+- trava do aprovado no banco e revisão que substitui;
+- usuários e revisores;
+- não conformidades documentais separadas.
+
+`tsc --noEmit` e `next build` passaram sem erros. As 14 migrações foram aplicadas em um banco novo com um usuário sem permissão de criar no banco, e o `db:seed:demo` rodou duas vezes sem duplicar.
+
+**Teste no navegador** (Chromium via Playwright, script não versionado):
+1. Abri a ocorrência pela lista.
+2. Preenchi classificação, caracterização, causa e mecanismo, riscos e evolução.
+3. Vinculei a foto e a medida como evidências e registrei a investigação.
+4. Elaborei, editei e enviei o diagnóstico.
+5. Entrei como a revisora de demonstração e aprovei.
+6. Criei uma não conformidade documental.
+
+Sem erros de página. A ficha não tem rolagem horizontal a 390 px.
+
+## Limitações do MOD-05
+- RF-068 parcial (acima): o registro profissional não é conferido no CREA/CAU, e não há assinatura digital.
+- A análise (classificação, causa, riscos, evolução, investigação, diagnóstico) é feita **só na web**. O app de campo registra apenas manifestação, ponto e caracterização.
+- Os tipos de irregularidade padrão precisam ser conferidos pela equipe técnica (acima).
+- Não há relatório ou laudo impresso com as ocorrências e diagnósticos.
+- Usuários: a tela é mínima, sem troca de senha nem recuperação de acesso. A senha inicial é digitada e exibida em texto no formulário do administrador.
+- Uma evidência (foto, medida ou áudio) só pode estar ligada a uma ocorrência por vez.
 

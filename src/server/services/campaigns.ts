@@ -457,7 +457,7 @@ export async function getRecord(ctx: Ctx, id: string) {
       created: who(a.createdById, a.createdAt), updated: who(a.updatedById, a.updatedAt, a.deviceUpdatedAt),
     })),
     occurrences: r.occurrences.map((o) => ({
-      id: o.id, title: o.title, description: o.description, locationDetail: o.locationDetail, manifestation: o.manifestation, status: o.status,
+      id: o.id, publicCode: o.publicCode, title: o.title, description: o.description, locationDetail: o.locationDetail, manifestation: o.manifestation, manifestationText: o.manifestationText, status: o.status,
       latitude: num(o.latitude), longitude: num(o.longitude), gpsAccuracyM: num(o.gpsAccuracyM),
       created: who(o.createdById, o.createdAt, o.deviceCreatedAt), updated: who(o.updatedById, o.updatedAt, o.deviceUpdatedAt),
     })),

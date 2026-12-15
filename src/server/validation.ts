@@ -26,6 +26,15 @@ import {
   EvaluationRating,
   RecommendationPriority,
   CampaignRole,
+  OccurrenceIntensity,
+  OccurrenceDistribution,
+  CauseStatus,
+  MechanismStatus,
+  RiskLevel,
+  EvolutionStatus,
+  InvestigationStatus,
+  DiagnosisOutcome,
+  UserRole,
 } from "@prisma/client";
 import { BR_STATES, isValidCNPJ, isValidCPF, normalizeDocument } from "@/lib/document";
 
@@ -713,3 +722,115 @@ export const instrumentSchema = z
       c.addIssue({ code: "custom", path: ["calibrationDueOn"], message: "A validade deve ser posterior à calibração." });
   });
 export const instrumentQuery = z.object({ status: statusFilter, q: optText(100) });
+
+// ═════════════ MOD-05: caracterização, diagnóstico e validação ═════════════
+
+const optEnum = <T extends Record<string, string>>(e: T, msg: string) => nativeEnum(e, msg).nullish().or(z.literal("")).transform((v) => (v ? (v as T[keyof T]) : null));
+const optUuid5 = uuid.nullish().or(z.literal("")).transform((v) => (v ? v : null));
+
+/** Campos editáveis na análise da ocorrência. Só os campos enviados são alterados. */
+export const occurrenceAnalysisSchema = z
+  .object({
+    title: reqText(200),
+    description: optText(4000),
+    manifestationId: optUuid5,
+    manifestationText: optText(300),
+    locationDetail: optText(300),
+    pointLocationId: optUuid5,
+    irregularityTypeId: optUuid5,
+    normReference: optText(500),
+    classificationIds: z.array(uuid).max(20),
+    normSectionIds: z.array(uuid).max(30),
+    extentValue: optNumber({ min: 0, max: 1e10 }),
+    extentUnit: optText(20),
+    extentDescription: optText(500),
+    intensity: optEnum(OccurrenceIntensity, "Intensidade inválida."),
+    distribution: optEnum(OccurrenceDistribution, "Distribuição inválida."),
+    causeStatus: optEnum(CauseStatus, "Situação da causa inválida."),
+    causeDescription: optText(4000),
+    causeBasis: optText(4000),
+    mechanismStatus: optEnum(MechanismStatus, "Situação do mecanismo inválida."),
+    mechanismDescription: optText(4000),
+    observedEffects: optText(4000),
+    potentialEffects: optText(4000),
+    riskSafety: optEnum(RiskLevel, "Nível inválido."),
+    riskHabitability: optEnum(RiskLevel, "Nível inválido."),
+    riskFunctionality: optEnum(RiskLevel, "Nível inválido."),
+    riskDescription: optText(4000),
+    evolution: optEnum(EvolutionStatus, "Evolução inválida."),
+    evolutionEvidence: optText(4000),
+    previousOccurrenceId: optUuid5,
+  })
+  .partial();
+export const occurrenceListQuery = z.object({
+  q: optText(100),
+  campaignId: uuid.optional(),
+  diagnosis: z.enum(["NONE", "DRAFT", "IN_REVIEW", "RETURNED", "APPROVED"]).optional(),
+  risk: z.enum(["HIGH", "MEDIUM"]).optional(),
+  investigation: z.enum(["OPEN"]).optional(),
+  status: statusFilter,
+});
+export const evidenceSchema = z.object({ kind: z.enum(["photo", "measurement", "audio"]), itemId: uuid, linked: z.boolean() });
+export const occurrenceDocumentSchema = z.object({ documentId: uuid, note: optText(500) });
+export const investigationSchema = z
+  .object({
+    kind: reqText(200),
+    specialty: optText(200),
+    justification: reqText(4000),
+    referredTo: optText(200),
+    investigationStatus: nativeEnum(InvestigationStatus, "Selecione a situação.").default("NEEDED"),
+    requestedOn: optIsoDate,
+    dueOn: optIsoDate,
+    completedOn: optIsoDate,
+    resultSummary: optText(8000),
+    documentId: optUuid5,
+  })
+  .superRefine((v, c) => {
+    const st = v.investigationStatus;
+    if (["REQUESTED", "IN_PROGRESS", "COMPLETED"].includes(st)) {
+      if (!v.referredTo) c.addIssue({ code: "custom", path: ["referredTo"], message: "Informe para quem foi encaminhada." });
+      if (!v.requestedOn) c.addIssue({ code: "custom", path: ["requestedOn"], message: "Informe a data do encaminhamento." });
+    }
+    if (st === "COMPLETED") {
+      if (!v.completedOn) c.addIssue({ code: "custom", path: ["completedOn"], message: "Informe a data de conclusão." });
+      if (!v.resultSummary) c.addIssue({ code: "custom", path: ["resultSummary"], message: "Resuma o resultado da avaliação." });
+    }
+    if (v.dueOn && v.requestedOn && v.dueOn < v.requestedOn) c.addIssue({ code: "custom", path: ["dueOn"], message: "O prazo deve ser posterior ao encaminhamento." });
+  });
+export const diagnosisSchema = z.object({
+  outcome: optEnum(DiagnosisOutcome, "Resultado inválido."),
+  conclusion: optText(10000),
+  basis: optText(10000),
+  inconclusiveReason: optText(4000),
+  prognosisEvolution: optText(4000),
+  prognosisConsequences: optText(4000),
+  prognosisBasis: optText(4000),
+});
+export const reviewSchema = z.object({ decision: z.enum(["APPROVED", "RETURNED"], { errorMap: () => ({ message: "Escolha aprovar ou devolver." }) }), comments: optText(4000) })
+  .superRefine((v, c) => { if (v.decision === "RETURNED" && !v.comments) c.addIssue({ code: "custom", path: ["comments"], message: "Explique o que precisa ser ajustado." }); });
+export const nonConformitySchema = z.object({
+  title: reqText(200),
+  description: reqText(4000),
+  documentId: optUuid5,
+  requirementId: optUuid5,
+  campaignId: optUuid5,
+  normReference: optText(500),
+  normSectionId: optUuid5,
+});
+export const ncResolveSchema = z.object({ resolution: reqText(4000) });
+
+// Usuários (mínimo para equipe e revisores técnicos)
+export const userCreateSchema = z.object({
+  name: reqText(200),
+  email: z.string().trim().toLowerCase().email("E-mail inválido.").max(200),
+  role: nativeEnum(UserRole, "Selecione o perfil."),
+  password: z.string().min(12, "A senha inicial deve ter pelo menos 12 caracteres.").max(200),
+  technicalReviewer: z.boolean().default(false),
+  professionalRegistry: optText(100),
+}).superRefine((v, c) => { if (v.technicalReviewer && !v.professionalRegistry) c.addIssue({ code: "custom", path: ["professionalRegistry"], message: "Informe o registro profissional (CREA/CAU)." }); });
+export const userUpdateSchema = z.object({
+  name: reqText(200),
+  role: nativeEnum(UserRole, "Selecione o perfil."),
+  technicalReviewer: z.boolean().default(false),
+  professionalRegistry: optText(100),
+}).superRefine((v, c) => { if (v.technicalReviewer && !v.professionalRegistry) c.addIssue({ code: "custom", path: ["professionalRegistry"], message: "Informe o registro profissional (CREA/CAU)." }); });

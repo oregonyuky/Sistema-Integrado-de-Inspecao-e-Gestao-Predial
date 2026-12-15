@@ -12,7 +12,7 @@ const NEW = "__new__";
  * `fixed` = opções fixas do sistema exibidas antes (ex.: tipos padrão de área); `prefix` = prefixo do valor dos itens da lista.
  */
 export function OptionSelect(p: {
-  list: "LOCATION_TYPE" | "AREA_CATEGORY" | "INTERVENTION_TYPE"; label: string; name: string; value: string; onChange: (v: string) => void;
+  list: "LOCATION_TYPE" | "AREA_CATEGORY" | "INTERVENTION_TYPE" | "IRREGULARITY_TYPE"; label: string; name: string; value: string; onChange: (v: string) => void;
   newLabel: string; error?: string; required?: boolean; placeholder?: string; hint?: string; fixed?: [string, string][]; prefix?: string;
   keep?: { id: string; name: string } | null; disabled?: boolean;
 }) {

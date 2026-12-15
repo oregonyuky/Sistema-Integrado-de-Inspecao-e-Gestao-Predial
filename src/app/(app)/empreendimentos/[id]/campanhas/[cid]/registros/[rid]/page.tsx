@@ -13,7 +13,7 @@ type Detail = {
   inScope: boolean; coverage: Coverage; coverageJustification: string | null; evaluatedParts: string | null; coverageLimitations: string | null; fromAccessLimitation: boolean;
   condition: Condition | null; conditionNotes: string | null; created: W; updated: W;
   answers: { id: string; code: string; label: string; own: boolean; value: unknown; notApplicable: boolean; naJustification: string | null; notes: string | null; updated: W }[];
-  occurrences: { id: string; title: string; description: string | null; locationDetail: string | null; manifestation: { name: string } | null; status: string; latitude: number | null; longitude: number | null; gpsAccuracyM: number | null; created: W; updated: W }[];
+  occurrences: { id: string; publicCode: string; manifestationText: string | null; title: string; description: string | null; locationDetail: string | null; manifestation: { name: string } | null; status: string; latitude: number | null; longitude: number | null; gpsAccuracyM: number | null; created: W; updated: W }[];
   measurements: { id: string; occurrenceId: string | null; quantity: string; value: number; unit: string; method: string; locationDetail: string; instrument: { code: string; name: string } | null; measuredAt: string; notes: string | null; status: string; created: W }[];
   photos: { id: string; occurrenceId: string | null; caption: string | null; fileName: string; status: string; latitude: number | null; longitude: number | null; url: string; annotation: { url: string; created: W } | null; created: W }[];
   audios: { id: string; occurrenceId: string | null; durationSec: number | null; transcript: string | null; transcriptStatus: keyof typeof transcriptLabels; status: string; reviewedBy: string | null; reviewedAt: string | null; url: string; created: W }[];
@@ -52,8 +52,9 @@ export default function RecordPage({ params }: { params: Promise<{ cid: string; 
                 <td data-label="Observação">{a.notes ?? <span className="muted">—</span>}</td><td data-label="Autor"><Who label="Respondido" w={a.updated} /></td></tr>))}</tbody></table></div>)}
       </section>
       <section className="panel"><h2>Ocorrências ({data.occurrences.filter((o) => o.status === "ACTIVE").length})</h2>
+        <p className="hint" style={{ marginTop: 0 }}>Abra a ocorrência pelo código para caracterizar, ligar evidências e elaborar o diagnóstico.</p>
         {!data.occurrences.length ? <p className="muted">Nenhuma ocorrência.</p> : <ul className="rowlist">{data.occurrences.map((o) => (
-          <li key={o.id} style={{ display: "block", opacity: o.status === "ACTIVE" ? 1 : 0.6 }}><b>{o.title}</b>{o.manifestation && <span className="badge badge-plain" style={{ marginLeft: 6 }}>{o.manifestation.name}</span>}{o.status !== "ACTIVE" && <span className="badge badge-off" style={{ marginLeft: 6 }}>removida</span>}
+          <li key={o.id} style={{ display: "block", opacity: o.status === "ACTIVE" ? 1 : 0.6 }}><Link href={`/empreendimentos/${project.id}/ocorrencias/${o.id}`} className="mono">{o.publicCode}</Link> <b>{o.title}</b>{(o.manifestation || o.manifestationText) && <span className="badge badge-plain" style={{ marginLeft: 6 }}>{o.manifestation?.name ?? o.manifestationText}</span>}{o.status !== "ACTIVE" && <span className="badge badge-off" style={{ marginLeft: 6 }}>removida</span>}
             {o.locationDetail && <div className="sub">Local: {o.locationDetail}</div>}{o.description && <div className="prewrap">{o.description}</div>}{geo(o.latitude, o.longitude, o.gpsAccuracyM)}
             <div><Who label="Registrada" w={o.created} /></div></li>))}</ul>}
       </section>

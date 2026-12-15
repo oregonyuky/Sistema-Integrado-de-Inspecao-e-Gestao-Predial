@@ -5,7 +5,7 @@
  * A tela sempre mostra: pacote + operações pendentes aplicadas em ordem.
  */
 import {
-  answerProblems, isFileOp, recordProblems, type CriterionDef, type EntityKind, type FieldOp, type Fields, type FileOp, type OpResult, type SetOp,
+  answerProblems, isFileOp, occurrenceProblems, recordProblems, type CriterionDef, type EntityKind, type FieldOp, type Fields, type FileOp, type OpResult, type SetOp,
 } from "@/lib/field";
 import { idb, newId, type LocalCampaign, type OutboxItem, type Pkg } from "./db";
 
@@ -171,6 +171,7 @@ export class FieldStore {
 
   private problemsFor(kind: EntityKind, key: string, merged: Fields) {
     if (kind === "record") return recordProblems(merged);
+    if (kind === "occurrence") return occurrenceProblems(merged);
     if (kind === "answer") {
       const [recordId, k, id] = key.split(":");
       const c = this.view.records.find((r) => r.id === recordId)?.criteria.find((x) => x.key === `${k}:${id}`);

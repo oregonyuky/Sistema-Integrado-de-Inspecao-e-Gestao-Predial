@@ -41,7 +41,7 @@ export const recordFieldLabels: Record<string, string> = {
 export const ENTITY_FIELDS = {
   record: ["coverage", "coverageJustification", "evaluatedParts", "coverageLimitations", "condition", "conditionNotes"],
   answer: ["value", "notApplicable", "naJustification", "notes"],
-  occurrence: ["title", "description", "manifestationId", "locationDetail", "latitude", "longitude", "gpsAccuracyM", "status"],
+  occurrence: ["title", "description", "manifestationId", "manifestationText", "locationDetail", "extentValue", "extentUnit", "extentDescription", "intensity", "distribution", "latitude", "longitude", "gpsAccuracyM", "status"],
   measurement: ["occurrenceId", "quantity", "value", "unit", "method", "locationDetail", "instrumentId", "measuredAt", "notes", "latitude", "longitude", "gpsAccuracyM", "status"],
   photo: ["caption", "occurrenceId", "status"],
   audio: ["transcript", "transcriptStatus", "occurrenceId", "status"],
@@ -121,8 +121,22 @@ function geoProblems(f: Fields, p: Problems) {
   else if (!blank(lat) && (Math.abs(Number(lat)) > 90 || Math.abs(Number(lng)) > 180 || !Number.isFinite(Number(lat)) || !Number.isFinite(Number(lng)))) p.latitude = "Coordenadas inválidas.";
 }
 
+export const intensityLabels = { LOW: "Baixa", MODERATE: "Moderada", HIGH: "Alta", NOT_APPLICABLE: "Não se aplica" } as const;
+export const distributionLabels = { LOCALIZED: "Localizada", SCATTERED: "Dispersa (em vários pontos)", GENERALIZED: "Generalizada", NOT_APPLICABLE: "Não se aplica" } as const;
+
+/** RF-056/RF-058: caracterização feita em campo (também validada no servidor). */
 export function occurrenceProblems(f: Fields): Problems {
   const p: Problems = {};
+  if (!blank(f.intensity) && !(String(f.intensity) in intensityLabels)) p.intensity = "Intensidade inválida.";
+  if (!blank(f.distribution) && !(String(f.distribution) in distributionLabels)) p.distribution = "Distribuição inválida.";
+  if (!blank(f.extentValue)) {
+    const n = Number(String(f.extentValue).replace(",", "."));
+    if (!Number.isFinite(n) || n < 0) p.extentValue = "Extensão deve ser um número maior ou igual a zero.";
+    else if (blank(f.extentUnit)) p.extentUnit = "Informe a unidade da extensão.";
+  }
+  if (tooLong(f.manifestationText, 300)) p.manifestationText = "Máximo de 300 caracteres.";
+  if (tooLong(f.extentDescription, 500)) p.extentDescription = "Máximo de 500 caracteres.";
+  if (tooLong(f.extentUnit, 20)) p.extentUnit = "Máximo de 20 caracteres.";
   if (blank(f.title)) p.title = "Descreva a ocorrência em poucas palavras.";
   if (tooLong(f.title, 200)) p.title = "Máximo de 200 caracteres.";
   if (tooLong(f.description, 4000)) p.description = "Máximo de 4000 caracteres.";

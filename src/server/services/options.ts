@@ -16,6 +16,11 @@ export const DEFAULT_OPTIONS: Record<OptionList, [code: string, name: string][]>
   LOCATION_TYPE: [],
   AREA_CATEGORY: [["AREA_COBERTA", "Área coberta"], ["AREA_DESCOBERTA", "Área descoberta"], ["SUBSOLO", "Subsolo"]],
   INTERVENTION_TYPE: [["MANUTENCAO", "Manutenção"], ["REFORMA", "Reforma"], ["DEMOLICAO", "Demolição"], ["AMPLIACAO", "Ampliação"]],
+  // MOD-05 (RF-055): anomalias e falhas, na subdivisão usual da literatura de inspeção predial. A equipe técnica confere e completa.
+  IRREGULARITY_TYPE: [
+    ["ANOMALIA_ENDOGENA", "Anomalia endógena (construtiva)"], ["ANOMALIA_EXOGENA", "Anomalia exógena"], ["ANOMALIA_NATURAL", "Anomalia natural"],
+    ["ANOMALIA_FUNCIONAL", "Anomalia funcional"], ["FALHA_USO_OPERACAO_MANUTENCAO", "Falha de uso, operação ou manutenção"],
+  ],
 };
 
 export const serializeOption = (o: OptionItem) => ({ id: o.id, list: o.list, code: o.code, name: o.name, builtin: o.builtin, sortOrder: o.sortOrder, status: o.status });

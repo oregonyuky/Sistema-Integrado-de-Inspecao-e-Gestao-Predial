@@ -45,7 +45,8 @@ type LimRow = Prisma.AccessLimitationGetPayload<object>;
 export const fieldsOf = {
   record: (r: RecordRow) => ({ coverage: r.coverage, coverageJustification: s(r.coverageJustification), evaluatedParts: s(r.evaluatedParts), coverageLimitations: s(r.coverageLimitations), condition: r.condition ?? null, conditionNotes: s(r.conditionNotes) }),
   answer: (a: AnswerRow) => ({ value: (a.value as unknown) ?? null, notApplicable: a.notApplicable, naJustification: s(a.naJustification), notes: s(a.notes) }),
-  occurrence: (o: OccRow) => ({ title: o.title, description: s(o.description), manifestationId: s(o.manifestationId), locationDetail: s(o.locationDetail), latitude: num(o.latitude), longitude: num(o.longitude), gpsAccuracyM: num(o.gpsAccuracyM), status: o.status }),
+  occurrence: (o: OccRow) => ({ title: o.title, description: s(o.description), manifestationId: s(o.manifestationId), manifestationText: s(o.manifestationText), locationDetail: s(o.locationDetail),
+    extentValue: num(o.extentValue), extentUnit: s(o.extentUnit), extentDescription: s(o.extentDescription), intensity: o.intensity ?? null, distribution: o.distribution ?? null, latitude: num(o.latitude), longitude: num(o.longitude), gpsAccuracyM: num(o.gpsAccuracyM), status: o.status }),
   measurement: (m: MeasRow) => ({ occurrenceId: s(m.occurrenceId), quantity: m.quantity, value: num(m.value), unit: m.unit, method: m.method, locationDetail: m.locationDetail, instrumentId: s(m.instrumentId), measuredAt: t(m.measuredAt), notes: s(m.notes), latitude: num(m.latitude), longitude: num(m.longitude), gpsAccuracyM: num(m.gpsAccuracyM), status: m.status }),
   photo: (p: PhotoRow) => ({ caption: s(p.caption), occurrenceId: s(p.occurrenceId), status: p.status }),
   audio: (a: AudioRow) => ({ transcript: s(a.transcript), transcriptStatus: a.transcriptStatus, occurrenceId: s(a.occurrenceId), status: a.status }),
@@ -66,7 +67,7 @@ const iso = (v: unknown) => {
   const d = new Date(String(v));
   return Number.isNaN(d.getTime()) ? "invalid" : d.toISOString();
 };
-const NUMERIC = new Set(["latitude", "longitude", "gpsAccuracyM", "temperatureC", "humidityPct", "value"]);
+const NUMERIC = new Set(["latitude", "longitude", "gpsAccuracyM", "temperatureC", "humidityPct", "value", "extentValue"]);
 const TIMES = new Set(["measuredAt", "observedAt"]);
 
 function normalize(kind: EntityKind, raw: Fields | null | undefined, crit?: CriterionDef): Fields {
@@ -184,7 +185,7 @@ export async function campaignPackage(ctx: Ctx, campaignId: string) {
     answers: records.flatMap((r) => r.answers.map((a) => ({
       key: `${r.id}:${a.criterionId ? `t:${a.criterionId}` : `o:${a.ownCriterionId}`}`, recordId: r.id, fields: fieldsOf.answer(a), updatedBy: who(a.updatedById), updatedAt: ts(a.updatedAt),
     }))),
-    occurrences: records.flatMap((r) => r.occurrences.map((o) => ({ id: o.id, recordId: r.id, fields: fieldsOf.occurrence(o), createdBy: who(o.createdById), createdAt: ts(o.createdAt), updatedBy: who(o.updatedById), updatedAt: ts(o.updatedAt) }))),
+    occurrences: records.flatMap((r) => r.occurrences.map((o) => ({ id: o.id, publicCode: o.publicCode, recordId: r.id, fields: fieldsOf.occurrence(o), createdBy: who(o.createdById), createdAt: ts(o.createdAt), updatedBy: who(o.updatedById), updatedAt: ts(o.updatedAt) }))),
     measurements: records.flatMap((r) => r.measurements.map((m) => ({ id: m.id, recordId: r.id, fields: fieldsOf.measurement(m), createdBy: who(m.createdById), createdAt: ts(m.createdAt) }))),
     photos: records.flatMap((r) => r.photos.map((p) => ({
       id: p.id, recordId: r.id, fields: fieldsOf.photo(p), url: `/api/field-files/photo/${p.id}`,

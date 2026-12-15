@@ -223,6 +223,14 @@ model Organization {
   syncOperations       SyncOperation[]
   syncConflicts        SyncConflict[]
 
+  occurrenceClassifications OccurrenceClassification[]
+  occurrenceNormSections    OccurrenceNormSection[]
+  occurrenceDocuments       OccurrenceDocument[]
+  occurrenceInvestigations  OccurrenceInvestigation[]
+  occurrenceDiagnoses       OccurrenceDiagnosis[]
+  diagnosisReviews          DiagnosisReview[]
+  documentNonConformities   DocumentNonConformity[]
+
   @@map("organizations")
 }
 
@@ -242,6 +250,10 @@ model User {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
 
   campaignMemberships CampaignMember[]
+
+  /// RF-068: profissional autorizado a aprovar diagnósticos (com registro CREA/CAU).
+  technicalReviewer    Boolean @default(false) @map("technical_reviewer")
+  professionalRegistry String? @map("professional_registry")
 
   @@index([organizationId])
   @@map("users")
@@ -324,6 +336,8 @@ model Project {
   evaluations          TechnicalEvaluation[]
 
   campaigns InspectionCampaign[]
+
+  nonConformities DocumentNonConformity[]
 
   @@unique([organizationId, code])
   @@index([organizationId, clientId])
@@ -435,6 +449,8 @@ model Location {
 
   campaignScopes    CampaignScopeArea[]
   accessLimitations AccessLimitation[]
+
+  occurrencePoints FieldOccurrence[] @relation("OccurrencePoint")
 
   @@unique([projectId, codeScopeId, code])
   @@index([organizationId, projectId])
@@ -779,6 +795,9 @@ model NormSection {
   edition      NormEdition              @relation(fields: [editionId], references: [id], onDelete: Restrict)
   catalogLinks CatalogItemNormSection[]
 
+  occurrenceLinks OccurrenceNormSection[]
+  nonConformities DocumentNonConformity[]
+
   @@unique([editionId, ref])
   @@map("norm_sections")
 }
@@ -866,6 +885,8 @@ model TechnicalClassification {
   organization  Organization                  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   manifestLinks ManifestationClassification[]
 
+  occurrenceLinks OccurrenceClassification[]
+
   @@unique([organizationId, code])
   @@map("technical_classifications")
 }
@@ -891,6 +912,7 @@ enum OptionList {
   LOCATION_TYPE // tipos extras de área (além dos padrões do sistema)
   AREA_CATEGORY // categorias de área de uma intervenção (área coberta, descoberta, subsolo…)
   INTERVENTION_TYPE // manutenção, reforma, demolição, ampliação…
+  IRREGULARITY_TYPE // MOD-05: tipo de irregularidade (anomalias e falhas)
 
   @@map("option_list")
 }
@@ -912,6 +934,8 @@ model OptionItem {
   locations     Location[]
   interventions Intervention[]
   areas         InterventionArea[]
+
+  occurrences FieldOccurrence[]
 
   @@unique([organizationId, list, code])
   @@index([organizationId, list, status])
@@ -1273,6 +1297,8 @@ model DocumentRequirement {
   documentType DocumentType @relation(fields: [documentTypeId], references: [id], onDelete: Restrict)
   documents    Document[]
 
+  nonConformities DocumentNonConformity[]
+
   @@index([projectId, status])
   @@map("document_requirements")
 }
@@ -1303,6 +1329,10 @@ model Document {
   links        DocumentLink[]
   analyses     DocumentAnalysis[]
   evaluations  EvaluationDocument[]
+
+  occurrenceLinks OccurrenceDocument[]
+  investigations  OccurrenceInvestigation[]
+  nonConformities DocumentNonConformity[]
 
   @@index([projectId, status])
   @@index([projectId, expiryDate])
@@ -1593,6 +1623,8 @@ model InspectionCampaign {
   syncOps      SyncOperation[]
   conflicts    SyncConflict[]
 
+  nonConformities DocumentNonConformity[]
+
   @@unique([projectId, code])
   @@index([organizationId, projectId])
   @@map("inspection_campaigns")
@@ -1717,6 +1749,8 @@ model CriterionAnswer {
 /// RF-037/RF-040 – ocorrências do componente inspecionado (várias por registro).
 model FieldOccurrence {
   id              String       @id @db.Uuid
+  seq             Int          @unique @default(autoincrement())
+  publicCode      String       @unique @default("") @map("public_code") // OCR-000001, definido por trigger (RF-054)
   organizationId  String       @map("organization_id") @db.Uuid
   recordId        String       @map("record_id") @db.Uuid
   manifestationId String?      @map("manifestation_id") @db.Uuid
@@ -1741,6 +1775,43 @@ model FieldOccurrence {
   measurements  FieldMeasurement[]
   photos        FieldPhoto[]
   audios        FieldAudio[]
+
+  // ── MOD-05: caracterização e classificação ──
+  manifestationText    String?                 @map("manifestation_text")
+  irregularityTypeId   String?                 @map("irregularity_type_id") @db.Uuid
+  normReference        String?                 @map("norm_reference")
+  pointLocationId      String?                 @map("point_location_id") @db.Uuid
+  extentValue          Decimal?                @map("extent_value") @db.Decimal(14, 3)
+  extentUnit           String?                 @map("extent_unit")
+  extentDescription    String?                 @map("extent_description")
+  intensity            OccurrenceIntensity?
+  distribution         OccurrenceDistribution?
+  causeStatus          CauseStatus?            @map("cause_status")
+  causeDescription     String?                 @map("cause_description")
+  causeBasis           String?                 @map("cause_basis")
+  mechanismStatus      MechanismStatus?        @map("mechanism_status")
+  mechanismDescription String?                 @map("mechanism_description")
+  observedEffects      String?                 @map("observed_effects")
+  potentialEffects     String?                 @map("potential_effects")
+  riskSafety           RiskLevel?              @map("risk_safety")
+  riskHabitability     RiskLevel?              @map("risk_habitability")
+  riskFunctionality    RiskLevel?              @map("risk_functionality")
+  riskDescription      String?                 @map("risk_description")
+  evolution            EvolutionStatus?
+  evolutionEvidence    String?                 @map("evolution_evidence")
+  previousOccurrenceId String?                 @map("previous_occurrence_id") @db.Uuid
+  analysisUpdatedById  String?                 @map("analysis_updated_by_id") @db.Uuid
+  analysisUpdatedAt    DateTime?               @map("analysis_updated_at") @db.Timestamptz(6)
+
+  irregularityType   OptionItem?                @relation(fields: [irregularityTypeId], references: [id], onDelete: Restrict)
+  pointLocation      Location?                  @relation("OccurrencePoint", fields: [pointLocationId], references: [id], onDelete: Restrict)
+  previousOccurrence FieldOccurrence?           @relation("OccurrenceEvolution", fields: [previousOccurrenceId], references: [id], onDelete: Restrict)
+  laterOccurrences   FieldOccurrence[]          @relation("OccurrenceEvolution")
+  classifications    OccurrenceClassification[]
+  normSections       OccurrenceNormSection[]
+  documents          OccurrenceDocument[]
+  investigations     OccurrenceInvestigation[]
+  diagnoses          OccurrenceDiagnosis[]
 
   @@index([recordId])
   @@map("field_occurrences")
@@ -1981,4 +2052,258 @@ model SyncConflict {
 
   @@index([campaignId, status])
   @@map("sync_conflicts")
+}
+
+// ═══════════════ MOD-05: Caracterização e classificação de ocorrências (RF-054 a RF-068) ═══════════════
+
+enum OccurrenceIntensity {
+  LOW
+  MODERATE
+  HIGH
+  NOT_APPLICABLE
+
+  @@map("occurrence_intensity")
+}
+
+enum OccurrenceDistribution {
+  LOCALIZED
+  SCATTERED
+  GENERALIZED
+  NOT_APPLICABLE
+
+  @@map("occurrence_distribution")
+}
+
+enum CauseStatus {
+  HYPOTHESIS
+  INDETERMINATE
+
+  @@map("cause_status")
+}
+
+enum MechanismStatus {
+  IDENTIFIED
+  HYPOTHESIS
+
+  @@map("mechanism_status")
+}
+
+enum RiskLevel {
+  NONE
+  LOW
+  MEDIUM
+  HIGH
+
+  @@map("risk_level")
+}
+
+enum EvolutionStatus {
+  STABLE
+  PROGRESSING
+  RECURRING
+  NOT_EVALUATED
+
+  @@map("evolution_status")
+}
+
+enum InvestigationStatus {
+  NEEDED
+  REQUESTED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+
+  @@map("investigation_status")
+}
+
+enum DiagnosisOutcome {
+  CONCLUSIVE
+  INCONCLUSIVE
+
+  @@map("diagnosis_outcome")
+}
+
+enum DiagnosisStatus {
+  DRAFT
+  IN_REVIEW
+  RETURNED
+  APPROVED
+  SUPERSEDED
+
+  @@map("diagnosis_status")
+}
+
+enum ReviewDecision {
+  APPROVED
+  RETURNED
+
+  @@map("review_decision")
+}
+
+enum NonConformityStatus {
+  OPEN
+  RESOLVED
+
+  @@map("nonconformity_status")
+}
+
+/// RF-021/RF-055: classificações técnicas (gravidade, origem, risco, urgência…) atribuídas à ocorrência.
+model OccurrenceClassification {
+  id               String   @id @default(uuid()) @db.Uuid
+  organizationId   String   @map("organization_id") @db.Uuid
+  occurrenceId     String   @map("occurrence_id") @db.Uuid
+  classificationId String   @map("classification_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization   Organization            @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  occurrence     FieldOccurrence         @relation(fields: [occurrenceId], references: [id], onDelete: Cascade)
+  classification TechnicalClassification @relation(fields: [classificationId], references: [id], onDelete: Restrict)
+
+  @@unique([occurrenceId, classificationId])
+  @@map("occurrence_classifications")
+}
+
+/// RF-055: seções normativas aplicáveis (biblioteca de normas do MOD-02).
+model OccurrenceNormSection {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  occurrenceId   String   @map("occurrence_id") @db.Uuid
+  sectionId      String   @map("section_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  occurrence   FieldOccurrence @relation(fields: [occurrenceId], references: [id], onDelete: Cascade)
+  section      NormSection     @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+
+  @@unique([occurrenceId, sectionId])
+  @@map("occurrence_norm_sections")
+}
+
+/// RF-064: documentos (MOD-03) usados como evidência da ocorrência.
+model OccurrenceDocument {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  occurrenceId   String   @map("occurrence_id") @db.Uuid
+  documentId     String   @map("document_id") @db.Uuid
+  note           String?
+  createdById    String   @map("created_by_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  occurrence   FieldOccurrence @relation(fields: [occurrenceId], references: [id], onDelete: Restrict)
+  document     Document        @relation(fields: [documentId], references: [id], onDelete: Restrict)
+
+  @@unique([occurrenceId, documentId])
+  @@map("occurrence_documents")
+}
+
+/// RF-065: necessidade e encaminhamento de avaliação especializada (ensaio, sondagem, laudo…).
+model OccurrenceInvestigation {
+  id                  String              @id @default(uuid()) @db.Uuid
+  organizationId      String              @map("organization_id") @db.Uuid
+  occurrenceId        String              @map("occurrence_id") @db.Uuid
+  kind                String
+  specialty           String?
+  justification       String
+  referredTo          String?             @map("referred_to")
+  investigationStatus InvestigationStatus @default(NEEDED) @map("investigation_status")
+  requestedOn         DateTime?           @map("requested_on") @db.Date
+  dueOn               DateTime?           @map("due_on") @db.Date
+  completedOn         DateTime?           @map("completed_on") @db.Date
+  resultSummary       String?             @map("result_summary")
+  documentId          String?             @map("document_id") @db.Uuid
+  createdById         String              @map("created_by_id") @db.Uuid
+  updatedById         String              @map("updated_by_id") @db.Uuid
+  createdAt           DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  occurrence   FieldOccurrence @relation(fields: [occurrenceId], references: [id], onDelete: Restrict)
+  document     Document?       @relation(fields: [documentId], references: [id], onDelete: Restrict)
+
+  @@index([occurrenceId])
+  @@map("occurrence_investigations")
+}
+
+/// RF-066/RF-067/RF-068: diagnóstico e prognóstico, com revisões e aprovação por profissional autorizado.
+model OccurrenceDiagnosis {
+  id                    String            @id @default(uuid()) @db.Uuid
+  organizationId        String            @map("organization_id") @db.Uuid
+  occurrenceId          String            @map("occurrence_id") @db.Uuid
+  revision              Int
+  outcome               DiagnosisOutcome?
+  conclusion            String?
+  basis                 String?
+  inconclusiveReason    String?           @map("inconclusive_reason")
+  prognosisEvolution    String?           @map("prognosis_evolution")
+  prognosisConsequences String?           @map("prognosis_consequences")
+  prognosisBasis        String?           @map("prognosis_basis")
+  diagnosisStatus       DiagnosisStatus   @default(DRAFT) @map("diagnosis_status")
+  authorId              String            @map("author_id") @db.Uuid
+  submittedById         String?           @map("submitted_by_id") @db.Uuid
+  submittedAt           DateTime?         @map("submitted_at") @db.Timestamptz(6)
+  approvedById          String?           @map("approved_by_id") @db.Uuid
+  approvedAt            DateTime?         @map("approved_at") @db.Timestamptz(6)
+  approverRegistry      String?           @map("approver_registry")
+  updatedById           String            @map("updated_by_id") @db.Uuid
+  createdAt             DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  occurrence   FieldOccurrence   @relation(fields: [occurrenceId], references: [id], onDelete: Restrict)
+  reviews      DiagnosisReview[]
+
+  @@unique([occurrenceId, revision])
+  @@map("occurrence_diagnoses")
+}
+
+model DiagnosisReview {
+  id               String         @id @default(uuid()) @db.Uuid
+  organizationId   String         @map("organization_id") @db.Uuid
+  diagnosisId      String         @map("diagnosis_id") @db.Uuid
+  decision         ReviewDecision
+  comments         String?
+  reviewerId       String         @map("reviewer_id") @db.Uuid
+  reviewerRegistry String?        @map("reviewer_registry")
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  diagnosis    OccurrenceDiagnosis @relation(fields: [diagnosisId], references: [id], onDelete: Restrict)
+
+  @@index([diagnosisId])
+  @@map("diagnosis_reviews")
+}
+
+/// RF-055: não conformidades documentais, mantidas separadas das ocorrências de campo.
+model DocumentNonConformity {
+  id             String              @id @default(uuid()) @db.Uuid
+  seq            Int                 @unique @default(autoincrement())
+  publicCode     String              @unique @default("") @map("public_code") // NCD-000001
+  organizationId String              @map("organization_id") @db.Uuid
+  projectId      String              @map("project_id") @db.Uuid
+  campaignId     String?             @map("campaign_id") @db.Uuid
+  documentId     String?             @map("document_id") @db.Uuid
+  requirementId  String?             @map("requirement_id") @db.Uuid
+  title          String
+  description    String
+  normReference  String?             @map("norm_reference")
+  normSectionId  String?             @map("norm_section_id") @db.Uuid
+  ncStatus       NonConformityStatus @default(OPEN) @map("nc_status")
+  resolution     String?
+  resolvedAt     DateTime?           @map("resolved_at") @db.Timestamptz(6)
+  status         RecordStatus        @default(ACTIVE)
+  createdById    String              @map("created_by_id") @db.Uuid
+  updatedById    String              @map("updated_by_id") @db.Uuid
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  project      Project              @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  campaign     InspectionCampaign?  @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  document     Document?            @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  requirement  DocumentRequirement? @relation(fields: [requirementId], references: [id], onDelete: Restrict)
+  normSection  NormSection?         @relation(fields: [normSectionId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, projectId])
+  @@map("document_nonconformities")
 }

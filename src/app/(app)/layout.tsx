@@ -16,6 +16,7 @@ const NAV = [
   { href: "/instrumentos", label: "Instrumentos" },
   { href: "/campo", label: "App de campo" },
   { href: "/responsaveis", label: "Responsáveis" },
+  { href: "/usuarios", label: "Usuários", admin: true },
 ];
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
@@ -44,7 +45,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <div className="brand">SIIGP<small>{user.organization}</small></div>
             <button className="btn btn-sm menu-btn" aria-expanded={open} aria-controls="nav" onClick={() => setOpen(!open)}>Menu</button>
             <nav id="nav" aria-label="Principal">
-              {NAV.map((n) => (
+              {NAV.filter((n) => !("admin" in n) || user.role === "ADMIN").map((n) => (
                 <Link key={n.href} href={n.href} className="navlink" aria-current={path.startsWith(n.href) ? "page" : undefined}>{n.label}</Link>
               ))}
             </nav>

@@ -1,9 +1,9 @@
 # O que cada tela faz
 
-Guia das telas do SIIGP (RF01, MOD-02, MOD-03 e MOD-04). Todas exigem login. Perfis: **Administrador** (tudo), **Editor** (cadastra e edita; não desativa itens do catálogo) e **Leitor** (somente consulta). Itens nunca são apagados: são **desativados** e continuam consultáveis.
+Guia das telas do SIIGP (RF01 e MOD-02 a MOD-05). Todas exigem login. Perfis: **Administrador** (tudo), **Editor** (cadastra e edita; não desativa itens do catálogo) e **Leitor** (somente consulta). Itens nunca são apagados: são **desativados** e continuam consultáveis.
 
-Menu lateral: Empreendimentos · Clientes · Catálogo técnico · Normas · Manifestações · Tipos de documento · Instrumentos · App de campo · Responsáveis.
-Abas do empreendimento: Visão geral · Estrutura física · Sistemas · Componentes · Intervenções · Documentos · Anamnese · Avaliações · Campanhas · Responsáveis · Histórico.
+Menu lateral: Empreendimentos · Clientes · Catálogo técnico · Normas · Manifestações · Tipos de documento · Instrumentos · App de campo · Responsáveis · Usuários (só administrador).
+Abas do empreendimento: Visão geral · Estrutura física · Sistemas · Componentes · Intervenções · Documentos · Anamnese · Avaliações · Campanhas · Ocorrências · Responsáveis · Histórico.
 
 ---
 
@@ -266,4 +266,68 @@ As marcações disponíveis são seta, círculo, retângulo, traço livre e text
 5. **Não aceitos**: uma alteração recusada pelo servidor (por exemplo, campanha já concluída) fica listada com o motivo e pode ser descartada.
 
 ![Reaberto sem conexão](docs/screenshots/mod04-campo-reaberto-offline.png)
+
+---
+
+## Parte 6 — Caracterização e classificação de ocorrências (MOD-05)
+
+As ocorrências nascem no app de campo (MOD-04). Na web elas são analisadas: classificadas, caracterizadas, ligadas às evidências, investigadas e, por fim, diagnosticadas. O diagnóstico só vale depois de aprovado por um revisor técnico.
+
+### Empreendimento › Ocorrências
+![Ocorrências](docs/screenshots/mod05-ocorrencias.png)
+A tela lista todas as ocorrências do empreendimento, de todas as campanhas, cada uma com o seu código **OCR-000001**. Esse código é único, gerado automaticamente e não muda nunca, mesmo se o título ou o componente forem editados.
+- Filtros: campanha, situação do diagnóstico, risco (alto, ou médio e alto) e investigação pendente.
+- Colunas: componente, manifestação e tipo de irregularidade, maior risco, situação da causa, diagnóstico e quantidade de evidências.
+- **Não conformidades documentais** (por exemplo, projeto ausente ou ART faltando) ficam **em outra lista**, com código próprio **NCD-000001**. Cada uma tem título, descrição, documento ou item do checklist (um dos dois é obrigatório), campanha, seção normativa e referência em texto. Pode ser resolvida (a resolução é obrigatória) e reaberta. Elas nunca se misturam com as ocorrências de campo.
+
+### Ficha da ocorrência
+![Ficha da ocorrência](docs/screenshots/mod05-ficha.png)
+Cada bloco tem o seu botão **Editar**:
+- **Identificação e localização:**
+  - título;
+  - manifestação escolhida no catálogo **ou descrita** em texto quando não existe no catálogo;
+  - descrição;
+  - local do ponto (um local cadastrado do mesmo empreendimento);
+  - ponto específico em texto (ex.: "face leste, a 1,80 m do piso").
+
+  Mostra também o componente, a campanha, o caminho bloco › pavimento › ambiente › sistema e o GPS registrado em campo.
+- **Classificação:**
+  - tipo de irregularidade;
+  - classificações técnicas do catálogo (no máximo uma de cada tipo: gravidade, origem, risco, urgência);
+  - seções da biblioteca de normas e uma referência normativa em texto.
+
+  Os tipos de irregularidade já vêm cadastrados: anomalia endógena, exógena, natural e funcional, e falha de uso, operação ou manutenção. O botão **"+ Novo tipo"** acrescenta outros.
+- **Caracterização:** extensão (valor e unidade, ou descrição), intensidade e distribuição. As duas últimas aceitam "não se aplica".
+- **Causa provável e mecanismo:**
+  - a causa pode ser **hipótese fundamentada**, que exige a descrição e a fundamentação, ou **causa indeterminada**, que exige a justificativa;
+  - o mecanismo pode ser identificado ou hipótese, sempre com a descrição.
+
+  **Registrar a causa não cria diagnóstico.**
+- **Consequências e riscos:** efeitos observados e potenciais. Impacto em segurança, habitabilidade e funcionalidade (sem impacto, baixo, médio ou alto), com a descrição.
+- **Evolução:** estável, em evolução, recorrente ou não avaliada. Sempre exige as evidências temporais ou o motivo de não ter sido avaliada. É possível ligar a ocorrência à **mesma ocorrência numa campanha anterior** (mesmo componente), e as duas fichas mostram o vínculo.
+- **Evidências:** fotos, medidas e áudios do mesmo componente na mesma campanha, com o botão **"Usar como evidência"** (a foto vinculada fica com borda verde). Também é possível vincular **documentos** do empreendimento, com uma nota.
+- **Investigação complementar:** a necessidade de avaliação especializada (por exemplo, sondagem ou ensaio de isolamento), com a justificativa. A situação vai de necessária a encaminhada, em andamento e concluída (ou cancelada):
+  - encaminhar exige para quem e a data;
+  - concluir exige a data e o resultado;
+  - um documento com o laudo pode ser ligado.
+
+### Diagnóstico, prognóstico e validação técnica
+![Diagnóstico aprovado](docs/screenshots/mod05-diagnostico-aprovado.png)
+1. **Elaborar diagnóstico** cria um rascunho com: resultado (**conclusivo** ou **investigação inconclusiva**), conclusão, fundamentação, motivo da inconclusão e prognóstico (evolução provável e consequências, com fundamentação).
+2. **Enviar para validação** confere três coisas:
+   - se o diagnóstico está completo;
+   - se a **causa provável** já foi registrada;
+   - se, no caso de diagnóstico conclusivo, existe **ao menos uma evidência** ligada à ocorrência.
+
+   Depois de enviado, o diagnóstico não pode mais ser editado.
+3. Um **revisor técnico** (usuário marcado como tal, com registro CREA/CAU) **aprova** ou **devolve**. Devolver exige o comentário do que ajustar. **Quem enviou não pode aprovar.** A aprovação grava o nome e o registro do revisor.
+4. O diagnóstico aprovado não muda mais. **Nova revisão** cria um rascunho a partir do aprovado. O aprovado anterior continua valendo até a nova revisão ser aprovada, e então passa a "substituído". Todas as revisões e pareceres ficam no histórico.
+
+### Menu › Usuários (só administrador)
+![Usuários](docs/screenshots/mod05-usuarios.png)
+Tela mínima: criar usuário (nome, e-mail, perfil, senha inicial), editar o perfil e **marcar como revisor técnico** (registro profissional obrigatório), e desativar. Ainda não há troca de senha pela tela.
+
+### No app de campo
+![Ocorrência no app](docs/screenshots/mod05-campo-ocorrencia.png)
+A ocorrência mostra o código OCR depois de sincronizada. Dá para **descrever a manifestação** quando ela não está no catálogo, e o bloco **Caracterização** registra extensão, intensidade e distribuição já em campo, inclusive sem internet. O resto da análise é feito na web.
 

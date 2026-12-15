@@ -3,7 +3,7 @@ import React, { createContext, useCallback, useContext, useEffect, useId, useRef
 import { api, ApiError } from "./api";
 
 /* ───────── sessão ───────── */
-export type SessionUser = { id: string; name: string; email: string; role: "ADMIN" | "EDITOR" | "VIEWER"; organization: string };
+export type SessionUser = { id: string; name: string; email: string; role: "ADMIN" | "EDITOR" | "VIEWER"; organization: string; technicalReviewer?: boolean };
 export const SessionCtx = createContext<SessionUser | null>(null);
 export const useSession = () => useContext(SessionCtx)!;
 export const useCan = () => {

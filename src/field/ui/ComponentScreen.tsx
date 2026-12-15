@@ -1,7 +1,7 @@
 "use client";
 import { useRef, useState } from "react";
 import {
-  answerProblems, conditionLabels, coverageLabels, recordProblems, transcriptLabels, occurrenceProblems, measurementProblems,
+  answerProblems, conditionLabels, coverageLabels, recordProblems, transcriptLabels, occurrenceProblems, measurementProblems, intensityLabels, distributionLabels,
   type Condition, type Coverage, type CriterionDef, type Fields,
 } from "@/lib/field";
 import { newId } from "../db";
@@ -103,6 +103,29 @@ function Criterion({ s, rec, c, a, ro, notify }: { s: FieldStore; rec: Rec; c: C
   );
 }
 
+/** RF-058: extensão, intensidade e distribuição (quando aplicáveis). */
+function Characterization({ f, ro, set, errors = {}, open }: { f: Fields; ro: boolean; set: (ch: Fields) => Promise<unknown> | void; errors?: Record<string, string>; open?: boolean }) {
+  const p = { ...occurrenceProblems({ ...f, title: "x" }), ...errors };
+  const filled = [f.extentValue, f.extentDescription, f.intensity, f.distribution].some((x) => x !== null && x !== undefined && x !== "");
+  return (
+    <details open={open || filled} style={{ border: "1px solid var(--rule-2)", borderRadius: 6, padding: "6px 10px" }}>
+      <summary style={{ cursor: "pointer", fontWeight: 600, minHeight: 32 }}>Caracterização{filled ? "" : " (extensão, intensidade, distribuição)"}</summary>
+      <div style={{ display: "grid", gap: 8, marginTop: 6 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: 8 }}>
+          <AutoText label="Extensão" inputMode="decimal" value={str(f.extentValue).replace(".", ",")} disabled={ro} error={p.extentValue}
+            onCommit={(x) => { const n = Number(x.replace(",", ".")); void set({ extentValue: x.trim() === "" ? null : Number.isFinite(n) ? n : x }); }} />
+          <AutoText label="Unidade" value={str(f.extentUnit)} disabled={ro} error={p.extentUnit} placeholder="m, m², un" onCommit={(x) => set({ extentUnit: x || null })} />
+        </div>
+        <AutoText label="Extensão (descrição)" value={str(f.extentDescription)} disabled={ro} placeholder="Ex.: 3 fissuras paralelas de 0,8 m" onCommit={(x) => set({ extentDescription: x || null })} />
+        <div className="lbl">Intensidade</div>
+        <Seg label="Intensidade" options={Object.entries(intensityLabels) as [string, string][]} value={f.intensity as string | null} disabled={ro} onChange={(x) => set({ intensity: f.intensity === x ? null : x })} />
+        <div className="lbl">Distribuição</div>
+        <Seg label="Distribuição" options={Object.entries(distributionLabels) as [string, string][]} value={f.distribution as string | null} disabled={ro} onChange={(x) => set({ distribution: f.distribution === x ? null : x })} />
+      </div>
+    </details>
+  );
+}
+
 async function maybeGeo(on: boolean) {
   if (!on) return {};
   try { return await getPosition(); } catch { return {}; }
@@ -128,12 +151,15 @@ function Occurrences({ s, rec, ro, notify, geoOn }: { s: FieldStore; rec: Rec; r
       <h2 id="h-occ">Ocorrências ({list.length})</h2>
       <ul className="fld-list">{list.map((o) => (
         <li key={o.id} className="fld-card" style={{ padding: 10 }}>
+          {(o as { publicCode?: string }).publicCode && <div className="sub mono">{(o as { publicCode?: string }).publicCode}</div>}
           <AutoText label="Título" value={str(o.fields.title)} disabled={ro} onCommit={(x) => x.trim() ? s.set("occurrence", o.id, { title: x }) : notify("O título não pode ficar vazio.")} />
           <div className="field"><label className="lbl" htmlFor={`m-${o.id}`}>Manifestação</label>
             <select id={`m-${o.id}`} className="input" disabled={ro} value={str(o.fields.manifestationId)} onChange={(e) => s.set("occurrence", o.id, { manifestationId: e.target.value || null })}>
               <option value="">Não classificada</option>{mans.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></div>
+          {!o.fields.manifestationId && <AutoText label="Ou descreva a manifestação" value={str(o.fields.manifestationText)} disabled={ro} onCommit={(x) => s.set("occurrence", o.id, { manifestationText: x || null })} />}
           <AutoText label="Onde no componente" value={str(o.fields.locationDetail)} disabled={ro} onCommit={(x) => s.set("occurrence", o.id, { locationDetail: x || null })} />
           <AutoText area label="Descrição" value={str(o.fields.description)} disabled={ro} onCommit={(x) => s.set("occurrence", o.id, { description: x || null })} />
+          <Characterization f={o.fields} ro={ro} set={(ch) => s.set("occurrence", o.id, ch)} />
           <div className="fld-actions" style={{ alignItems: "center" }}>
             {o.fields.latitude !== null && o.fields.latitude !== undefined ? <span className="sub">GPS {Number(o.fields.latitude).toFixed(5)}, {Number(o.fields.longitude).toFixed(5)}</span>
               : !ro && <button type="button" className="btn btn-sm" onClick={() => locate((g) => s.set("occurrence", o.id, g))}>Registrar localização</button>}
@@ -148,8 +174,10 @@ function Occurrences({ s, rec, ro, notify, geoOn }: { s: FieldStore; rec: Rec; r
           <div className="field"><label className="lbl" htmlFor="new-man">Manifestação</label>
             <select id="new-man" className="input" value={str(d.manifestationId)} onChange={(e) => setD((o) => ({ ...o, manifestationId: e.target.value || null }))}>
               <option value="">Não classificada</option>{mans.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></div>
+          {!d.manifestationId && <AutoText label="Ou descreva a manifestação" value={str(d.manifestationText)} onCommit={(x) => setD((o) => ({ ...o, manifestationText: x }))} />}
           <AutoText label="Onde no componente" value={str(d.locationDetail)} onCommit={(x) => setD((o) => ({ ...o, locationDetail: x }))} />
           <AutoText area label="Descrição" value={str(d.description)} onCommit={(x) => setD((o) => ({ ...o, description: x }))} />
+          <Characterization f={d} ro={false} errors={err} set={async (ch) => setD((o) => ({ ...o, ...ch }))} open />
           <div className="fld-actions">
             <button type="button" className="btn btn-sm" onClick={() => locate((g) => setD((o) => ({ ...o, ...g })))}>{d.latitude ? `GPS ok (±${d.gpsAccuracyM} m)` : "Registrar localização"}</button>
             <button type="button" className="btn btn-primary" onClick={add}>Adicionar ocorrência</button>

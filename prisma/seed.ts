@@ -47,6 +47,7 @@ async function main() {
     console.log("Dados de demonstração já existem.");
     await demoMod03(ctx, existing.id);
     await demoMod04(ctx);
+    await demoMod05(ctx, password);
     return;
   }
   const client = await createClient(ctx, { personType: "LEGAL_ENTITY", name: "Construtora Atenas Ltda", tradeName: "Atenas", document: "11222333000181", email: "contato@atenas.example", city: "São Paulo", state: "SP" });
@@ -85,6 +86,7 @@ async function main() {
   await createHistory(ctx, project.id, { category: "RENOVATION", title: "Pintura das fachadas", occurredOn: "2019-05-10" });
   await demoMod03(ctx, project.id);
   await demoMod04(ctx);
+  await demoMod05(ctx, password);
   console.log("Dados de demonstração criados (organização:", org.name + ").");
 }
 
@@ -150,4 +152,12 @@ async function demoMod04(ctx: Ctx) {
   await createInstrument(ctx, { code: "TERM-01", name: "Termômetro infravermelho (demonstração)", manufacturer: "Exemplo", serialNumber: "DEMO-001", calibratedOn: "2026-03-01", calibrationDueOn: "2027-03-01" });
   await createInstrument(ctx, { code: "UMID-01", name: "Medidor de umidade de contato (demonstração)", serialNumber: "DEMO-002" });
   console.log("Instrumentos de demonstração do MOD-04 criados.");
+}
+
+/** MOD-05: um revisor técnico de demonstração (a aprovação exige alguém diferente de quem enviou o diagnóstico). */
+async function demoMod05(ctx: Ctx, password: string) {
+  const email = "revisor.demo@example.com";
+  if (await db.user.findUnique({ where: { email } })) return;
+  await db.user.create({ data: { organizationId: ctx.organizationId, name: "Revisora técnica (demonstração)", email, passwordHash: await hashPassword(password), role: "EDITOR", technicalReviewer: true, professionalRegistry: "CREA-DEMO 000000" } });
+  console.log(`Revisor técnico de demonstração criado: ${email} (mesma senha do administrador). Desative-o fora de demonstrações.`);
 }
