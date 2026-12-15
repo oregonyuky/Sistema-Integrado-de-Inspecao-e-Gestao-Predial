@@ -1,8 +1,8 @@
 # O que cada tela faz
 
-Guia das telas do SIIGP (RF01 e MOD-02 a MOD-05). Todas exigem login. Perfis: **Administrador** (tudo), **Editor** (cadastra e edita; não desativa itens do catálogo) e **Leitor** (somente consulta). Itens nunca são apagados: são **desativados** e continuam consultáveis.
+Guia das telas do SIIGP (RF01 e MOD-02 a MOD-07). Todas exigem login. Perfis: **Administrador** (tudo), **Editor** (cadastra e edita; não desativa itens do catálogo) e **Leitor** (somente consulta). Itens nunca são apagados: são **desativados** e continuam consultáveis.
 
-Menu lateral: Empreendimentos · Clientes · Catálogo técnico · Normas · Manifestações · Tipos de documento · Instrumentos · App de campo · Responsáveis · Usuários (só administrador).
+Menu lateral: Empreendimentos · Clientes · Catálogo técnico · Normas · Manifestações · Tipos de documento · Instrumentos · Prioridade e risco · App de campo · Responsáveis · Usuários (só administrador).
 Abas do empreendimento: Visão geral · Estrutura física · Sistemas · Componentes · Intervenções · Documentos · Anamnese · Avaliações · Campanhas · Ocorrências · Responsáveis · Histórico.
 
 ---
@@ -330,4 +330,44 @@ Tela mínima: criar usuário (nome, e-mail, perfil, senha inicial), editar o per
 ### No app de campo
 ![Ocorrência no app](docs/screenshots/mod05-campo-ocorrencia.png)
 A ocorrência mostra o código OCR depois de sincronizada. Dá para **descrever a manifestação** quando ela não está no catálogo, e o bloco **Caracterização** registra extensão, intensidade e distribuição já em campo, inclusive sem internet. O resto da análise é feito na web.
+
+---
+
+## Parte 7 — Prioridades e risco (MOD-06) e central de análise técnica (MOD-07)
+
+### Prioridade da ocorrência (na ficha)
+![Prioridade](docs/screenshots/mod06-prioridade.png)
+- **Atribuir prioridade:** o profissional escolhe **P1, P2 ou P3** e o critério normativo aplicado. O botão **"Ver critérios"** mostra o texto de cada um. O sistema **nunca deduz** a prioridade a partir da manifestação, e o critério precisa ser do mesmo nível da prioridade escolhida.
+- **A avaliação começa como proposta.** Só um **revisor técnico** valida, e a validação fica **bloqueada** enquanto faltar a justificativa técnica ou o prazo de tratamento:
+
+  ![Validação bloqueada](docs/screenshots/mod06-validacao-bloqueada.png)
+- **Matriz auxiliar** (probabilidade × consequência): é opcional e aparece separada da prioridade. Ela mostra o resultado e a faixa (ex.: "Risco alto"), mas não muda o P1, P2 ou P3.
+- **Risco imediato à segurança:** exige a descrição das medidas imediatas. A ocorrência aparece **em destaque (faixa vermelha)** no topo do empreendimento e da central, só para quem tem perfil de edição. O botão **"Registrar comunicação"** guarda para quem, quando, por qual meio, o que foi dito e as medidas tomadas.
+- **Reclassificar** cria uma nova avaliação, que exige o motivo. A anterior fica **substituída**, e todas continuam visíveis com autor, justificativa e datas. Uma avaliação validada não muda, nem no banco de dados.
+
+### Recomendações técnicas, cenários e histórico (na ficha)
+- **Recomendações técnicas** (código **REC-000001**): ação corretiva, preventiva ou investigativa, com descrição e prazo sugerido.
+- **Diagnóstico** ganhou o campo **limitações** e os **cenários de evolução**: título, premissa, evolução esperada, consequências, horizonte e fundamentação. No envio para validação, o sistema grava **a causa, o mecanismo e as evidências** considerados. Se a análise mudar depois, o diagnóstico continua mostrando o que foi usado.
+- **Histórico de alterações:** tudo o que mudou na ocorrência, em campo e no escritório, com autor, hora e o valor anterior e o novo:
+
+  ![Histórico](docs/screenshots/mod06-historico.png)
+
+### Empreendimento › Ocorrências (central de análise)
+![Central](docs/screenshots/mod06-central.png)
+- Filtros de **campanha, sistema, localização** (bloco, pavimento ou área, incluindo o que está abaixo) e **prioridade**, além dos filtros anteriores. A tabela mostra a prioridade vigente, o prazo e a marca de risco imediato.
+- A aba **Pendências técnicas** lista as ocorrências com análise incompleta e mostra **o que falta** em cada uma: causa, prioridade validada, diagnóstico aprovado ou recomendação. Também lista as **investigações pendentes**, com as atrasadas em destaque:
+
+  ![Pendências](docs/screenshots/mod06-pendencias.png)
+- A aba **Comparar campanhas** escolhe duas campanhas e mostra, por componente, as ocorrências **persistentes** (ligadas como "mesma ocorrência em campanha anterior"), **novas** e **não reencontradas**, com a mudança de prioridade:
+
+  ![Comparação](docs/screenshots/mod06-comparacao.png)
+
+### Menu › Prioridade e risco
+![Configuração](docs/screenshots/mod06-config.png)
+O administrador edita os **critérios de P1, P2 e P3**, que podem ser ligados a uma seção da biblioteca de normas, e as **metodologias auxiliares**:
+- nome dos eixos;
+- níveis de cada eixo (de 2 a 10);
+- faixas do resultado.
+
+A matriz é mostrada como tabela. Mudar uma metodologia não altera as avaliações já feitas.
 

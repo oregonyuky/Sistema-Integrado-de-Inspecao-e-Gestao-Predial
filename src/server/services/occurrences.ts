@@ -5,7 +5,7 @@ import { requireAdmin, requireWrite } from "../context";
 import { conflict, forbidden, invalid, notFound } from "../errors";
 import { audit, diff } from "../audit";
 import {
-  diagnosisSchema, evidenceSchema, investigationSchema, ncResolveSchema, nonConformitySchema, occurrenceAnalysisSchema, occurrenceDocumentSchema,
+  compareQuery, recommendationSchema, scenarioSchema, diagnosisSchema, evidenceSchema, investigationSchema, ncResolveSchema, nonConformitySchema, occurrenceAnalysisSchema, occurrenceDocumentSchema,
   occurrenceListQuery, reviewSchema, toDate, userCreateSchema, userUpdateSchema,
 } from "../validation";
 import { day, ts } from "../serializers";
@@ -16,6 +16,7 @@ import { ensureUuid, loadActiveProject, loadProject } from "./common";
 import { ensureDefaults } from "./options";
 import { num, userNames } from "./campaigns";
 import { loadGeometry } from "./field-geometry";
+import { assessmentsOf, communicationsOf } from "./priorities";
 
 /**
  * MOD-05 — RF-054 a RF-068: caracterização e classificação das ocorrências registradas em campo (MOD-04),
@@ -66,24 +67,42 @@ export async function listOccurrences(ctx: Ctx, projectId: string, raw: unknown)
   const lv = q.risk === "HIGH" ? ["HIGH" as const] : q.risk === "MEDIUM" ? ["HIGH" as const, "MEDIUM" as const] : null;
   if (lv) and.push({ OR: [{ riskSafety: { in: lv } }, { riskHabitability: { in: lv } }, { riskFunctionality: { in: lv } }] });
   if (and.length) where.AND = and;
+  if (q.priority === "NONE") where.currentPriority = null;
+  else if (q.priority) where.currentPriority = q.priority;
+  if (q.immediate) where.immediateRisk = true;
   if (q.investigation === "OPEN") where.investigations = { some: { investigationStatus: { in: ["NEEDED", "REQUESTED", "IN_PROGRESS"] } } };
   if (q.diagnosis === "NONE") where.diagnoses = { none: {} };
   else if (q.diagnosis) where.diagnoses = { some: { diagnosisStatus: q.diagnosis } };
   const rows = await db.fieldOccurrence.findMany({
     where, orderBy: { seq: "asc" }, take: 500,
     include: {
-      record: { select: { id: true, campaign: { select: { id: true, code: true, title: true } }, component: { select: { id: true, publicCode: true, name: true } } } },
+      record: { select: { id: true, campaign: { select: { id: true, code: true, title: true } }, component: { select: { id: true, publicCode: true, name: true, typeId: true, locationId: true } } } },
       manifestation: { select: { name: true } }, irregularityType: { select: { name: true } },
+      priorityAssessments: { where: { assessmentStatus: "PROPOSED" }, select: { id: true } },
+      recommendations: { where: { status: "ACTIVE" }, select: { id: true } },
       classifications: { include: { classification: { select: { id: true, name: true, kind: true, level: true } } } },
       diagnoses: { where: { diagnosisStatus: { not: "SUPERSEDED" } }, select: { diagnosisStatus: true, outcome: true, revision: true } },
       investigations: { select: { investigationStatus: true } },
       _count: { select: { photos: { where: { status: "ACTIVE" } }, measurements: { where: { status: "ACTIVE" } }, documents: true } },
     },
   });
-  return rows.map((o) => {
+  const geo = await loadGeometry(ctx, projectId);
+  const out = rows.map((o) => {
     const approved = o.diagnoses.find((d) => d.diagnosisStatus === "APPROVED");
     const open = o.diagnoses.find((d) => d.diagnosisStatus !== "APPROVED");
+    const p = geo.pathOf(o.record.component.locationId, o.record.component.typeId);
+    const openInv = o.investigations.filter((i) => ["NEEDED", "REQUESTED", "IN_PROGRESS"].includes(i.investigationStatus)).length;
+    // RF-087: o que ainda falta para a análise estar concluída.
+    const pendingReasons = [
+      !o.causeStatus && "causa não registrada",
+      !o.currentPriority && (o.priorityAssessments.length ? "prioridade aguardando validação" : "prioridade não atribuída"),
+      !approved && (open ? `diagnóstico ${open.diagnosisStatus === "IN_REVIEW" ? "em validação" : "em elaboração"}` : "sem diagnóstico"),
+      !o.recommendations.length && "sem recomendação técnica",
+      openInv > 0 && `${openInv} investigação(ões) pendente(s)`,
+    ].filter(Boolean) as string[];
     return {
+      system: p.system ? { id: p.system.id, name: p.system.name } : null, where: [p.area?.name, p.floor?.name, p.room?.name].filter(Boolean).join(" › ") || "Sem local",
+      _area: p, currentPriority: o.currentPriority, priorityDeadline: day(o.priorityDeadline), immediateRisk: o.immediateRisk, pendingReasons, recommendations: o.recommendations.length,
       id: o.id, publicCode: o.publicCode, title: o.title, status: o.status, campaign: o.record.campaign, component: o.record.component, recordId: o.record.id,
       manifestation: o.manifestation?.name ?? o.manifestationText ?? null, irregularityType: o.irregularityType?.name ?? null,
       classifications: o.classifications.map((c) => c.classification), maxRisk: maxRisk(o), causeStatus: o.causeStatus,
@@ -92,6 +111,12 @@ export async function listOccurrences(ctx: Ctx, projectId: string, raw: unknown)
       evidence: { photos: o._count.photos, measurements: o._count.measurements, documents: o._count.documents },
     };
   });
+  // RF-078: filtros por sistema e localização (bloco, pavimento ou ambiente, incluindo o que está abaixo).
+  return out
+    .filter((o) => !q.systemId || o.system?.id === q.systemId)
+    .filter((o) => !q.areaId || o._area.buildingId === q.areaId || o._area.chainIds.includes(q.areaId))
+    .filter((o) => !q.pending || o.pendingReasons.length > 0)
+    .map(({ _area, ...o }) => o);
 }
 
 // ═════════════ Ficha da ocorrência ═════════════
@@ -112,7 +137,8 @@ export async function getOccurrence(ctx: Ctx, id: string) {
         normSections: { include: { section: { select: { id: true, ref: true, title: true, edition: { select: { edition: true, norm: { select: { code: true } } } } } } } },
         documents: { include: { document: { select: { id: true, title: true, documentType: { select: { name: true } } } } }, orderBy: { createdAt: "asc" } },
         investigations: { orderBy: { createdAt: "asc" }, include: { document: { select: { id: true, title: true } } } },
-        diagnoses: { orderBy: { revision: "desc" }, include: { reviews: { orderBy: { createdAt: "asc" } } } },
+        diagnoses: { orderBy: { revision: "desc" }, include: { reviews: { orderBy: { createdAt: "asc" } }, scenarios: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] } } },
+        recommendations: { orderBy: { seq: "asc" } },
       },
     }),
     // RF-063: ocorrências do mesmo componente em outras campanhas (evidência temporal).
@@ -129,11 +155,14 @@ export async function getOccurrence(ctx: Ctx, id: string) {
   const names = await userNames([
     o.createdById, o.updatedById, o.analysisUpdatedById, ...f.documents.map((d) => d.createdById), ...f.investigations.flatMap((i) => [i.createdById, i.updatedById]),
     ...f.diagnoses.flatMap((d) => [d.authorId, d.submittedById, d.approvedById, d.updatedById, ...d.reviews.map((r) => r.reviewerId)]),
-    ...recordPhotos.map((x) => x.createdById), ...recordMeas.map((x) => x.createdById),
+    ...recordPhotos.map((x) => x.createdById), ...recordMeas.map((x) => x.createdById), ...f.recommendations.flatMap((r) => [r.createdById, r.updatedById]),
   ]);
   const who = (u: string | null | undefined) => (u ? names.get(u) ?? null : null);
   return {
     id: o.id, publicCode: o.publicCode, status: o.status, recordId: o.recordId,
+    currentPriority: o.currentPriority, priorityDeadline: day(o.priorityDeadline), immediateRisk: o.immediateRisk,
+    priorities: await assessmentsOf(o.id), communications: await communicationsOf(o.id),
+    recommendations: f.recommendations.map((r) => ({ id: r.id, publicCode: r.publicCode, kind: r.kind, title: r.title, description: r.description, suggestedDeadline: day(r.suggestedDeadline), status: r.status, createdBy: who(r.createdById), createdAt: ts(r.createdAt), updatedBy: who(r.updatedById), updatedAt: ts(r.updatedAt) })),
     campaign: { id: o.record.campaign.id, code: o.record.campaign.code, title: o.record.campaign.title, status: o.record.campaign.campaignStatus },
     component: o.record.component, projectId,
     path: { area: p.area?.name ?? null, floor: p.floor?.name ?? null, room: p.room?.name ?? null, system: p.system?.name ?? null, type: p.type?.name ?? null },
@@ -165,7 +194,9 @@ export async function getOccurrence(ctx: Ctx, id: string) {
       createdBy: who(i.createdById), createdAt: ts(i.createdAt), updatedBy: who(i.updatedById), updatedAt: ts(i.updatedAt),
     })),
     diagnoses: f.diagnoses.map((d) => ({
-      id: d.id, revision: d.revision, outcome: d.outcome, conclusion: d.conclusion, basis: d.basis, inconclusiveReason: d.inconclusiveReason,
+      id: d.id, revision: d.revision, limitations: d.limitations, causeSnapshot: d.causeSnapshot, evidenceSnapshot: d.evidenceSnapshot,
+      scenarios: d.scenarios.map((x) => ({ id: x.id, title: x.title, assumption: x.assumption, expectedEvolution: x.expectedEvolution, consequences: x.consequences, horizon: x.horizon, basis: x.basis })),
+      outcome: d.outcome, conclusion: d.conclusion, basis: d.basis, inconclusiveReason: d.inconclusiveReason,
       prognosisEvolution: d.prognosisEvolution, prognosisConsequences: d.prognosisConsequences, prognosisBasis: d.prognosisBasis, diagnosisStatus: d.diagnosisStatus,
       author: who(d.authorId), submittedBy: who(d.submittedById), submittedById: d.submittedById, submittedAt: d.submittedAt ? ts(d.submittedAt) : null,
       approvedBy: who(d.approvedById), approvedAt: d.approvedAt ? ts(d.approvedAt) : null, approverRegistry: d.approverRegistry,
@@ -337,7 +368,7 @@ async function loadDiag(ctx: Ctx, id: string) {
   return d;
 }
 const diagContent = (d: OccurrenceDiagnosis) => ({
-  outcome: d.outcome, conclusion: d.conclusion, basis: d.basis, inconclusiveReason: d.inconclusiveReason,
+  limitations: d.limitations, outcome: d.outcome, conclusion: d.conclusion, basis: d.basis, inconclusiveReason: d.inconclusiveReason,
   prognosisEvolution: d.prognosisEvolution, prognosisConsequences: d.prognosisConsequences, prognosisBasis: d.prognosisBasis,
 });
 
@@ -383,8 +414,20 @@ export async function submitDiagnosis(ctx: Ctx, id: string) {
   if (!o?.causeStatus) throw invalid("Registre antes a causa provável da ocorrência (hipótese fundamentada ou causa indeterminada).");
   if (d.outcome === "CONCLUSIVE" && !(o._count.photos + o._count.measurements + o._count.documents))
     throw invalid("Um diagnóstico conclusivo precisa de ao menos uma evidência ligada à ocorrência (foto, medida ou documento).");
+  // RF-081/RF-082: grava no diagnóstico as causas, o mecanismo e as evidências em que ele se apoia no momento do envio.
+  const [photos, meas, docsL] = await Promise.all([
+    db.fieldPhoto.findMany({ where: { occurrenceId: o.id, status: "ACTIVE" }, select: { id: true, caption: true, fileName: true } }),
+    db.fieldMeasurement.findMany({ where: { occurrenceId: o.id, status: "ACTIVE" }, select: { id: true, quantity: true, value: true, unit: true, method: true } }),
+    db.occurrenceDocument.findMany({ where: { occurrenceId: o.id }, include: { document: { select: { id: true, title: true } } } }),
+  ]);
+  const causeSnapshot = { causeStatus: o.causeStatus, causeDescription: o.causeDescription, causeBasis: o.causeBasis, mechanismStatus: o.mechanismStatus, mechanismDescription: o.mechanismDescription };
+  const evidenceSnapshot = {
+    photos: photos.map((p) => ({ id: p.id, label: p.caption ?? p.fileName })),
+    measurements: meas.map((m) => ({ id: m.id, label: `${m.quantity}: ${String(m.value)} ${m.unit} (${m.method})` })),
+    documents: docsL.map((d) => ({ id: d.document.id, label: d.document.title })),
+  };
   return db.$transaction(async (tx) => {
-    await tx.occurrenceDiagnosis.update({ where: { id }, data: { diagnosisStatus: "IN_REVIEW", submittedById: ctx.userId, submittedAt: new Date(), updatedById: ctx.userId } });
+    await tx.occurrenceDiagnosis.update({ where: { id }, data: { diagnosisStatus: "IN_REVIEW", submittedById: ctx.userId, submittedAt: new Date(), updatedById: ctx.userId, causeSnapshot, evidenceSnapshot } });
     await audit(tx, ctx, "occurrence_diagnosis", id, "SUBMIT", { revision: d.revision });
     return { id, diagnosisStatus: "IN_REVIEW" };
   });
@@ -547,4 +590,162 @@ export async function adminSetUserStatus(ctx: Ctx, id: string, status: "ACTIVE" 
     await audit(tx, ctx, "user", id, status === "ACTIVE" ? "REACTIVATE" : "DEACTIVATE");
     return serUser(u);
   });
+}
+
+// ═════════════ MOD-07: recomendações, cenários, histórico, comparação, pendências ═════════════
+
+/** RF-084: recomendação técnica (corretiva, preventiva ou investigativa) com código REC próprio. */
+export async function createRecommendation(ctx: Ctx, occurrenceId: string, raw: unknown) {
+  requireWrite(ctx);
+  const o = await loadOcc(ctx, occurrenceId);
+  if (o.status !== "ACTIVE") throw conflict("INACTIVE", "Ocorrência removida.");
+  const v = recommendationSchema.parse(raw);
+  return db.$transaction(async (tx) => {
+    const r = await tx.technicalRecommendation.create({ data: { organizationId: ctx.organizationId, occurrenceId, ...v, suggestedDeadline: v.suggestedDeadline ? toDate(v.suggestedDeadline) : null, createdById: ctx.userId, updatedById: ctx.userId } });
+    await audit(tx, ctx, "technical_recommendation", r.id, "CREATE", { occurrenceId, ...v });
+    return { id: r.id, publicCode: r.publicCode };
+  });
+}
+
+async function loadRec(ctx: Ctx, id: string) {
+  ensureUuid(id, "Recomendação");
+  const r = await db.technicalRecommendation.findFirst({ where: { id, organizationId: ctx.organizationId } });
+  if (!r) throw notFound("Recomendação");
+  return r;
+}
+
+export async function updateRecommendation(ctx: Ctx, id: string, raw: unknown) {
+  requireWrite(ctx);
+  const cur = await loadRec(ctx, id);
+  const v = recommendationSchema.parse(raw);
+  return db.$transaction(async (tx) => {
+    const u = await tx.technicalRecommendation.update({ where: { id }, data: { ...v, suggestedDeadline: v.suggestedDeadline ? toDate(v.suggestedDeadline) : null, updatedById: ctx.userId } });
+    await audit(tx, ctx, "technical_recommendation", id, "UPDATE", diff(cur, u));
+    return { id };
+  });
+}
+
+export async function setRecommendationStatus(ctx: Ctx, id: string, status: "ACTIVE" | "INACTIVE") {
+  requireWrite(ctx);
+  await loadRec(ctx, id);
+  return db.$transaction(async (tx) => {
+    await tx.technicalRecommendation.update({ where: { id }, data: { status, updatedById: ctx.userId } });
+    await audit(tx, ctx, "technical_recommendation", id, status === "ACTIVE" ? "REACTIVATE" : "DEACTIVATE");
+    return { id };
+  });
+}
+
+/** RF-083: cenários de evolução, editáveis só com o diagnóstico em elaboração. */
+export async function saveScenario(ctx: Ctx, diagnosisId: string, scenarioId: string | null, raw: unknown) {
+  requireWrite(ctx);
+  const d = await loadDiag(ctx, diagnosisId);
+  if (!["DRAFT", "RETURNED"].includes(d.diagnosisStatus)) throw conflict("LOCKED", "Diagnóstico enviado ou aprovado: os cenários não podem mudar.");
+  const v = scenarioSchema.parse(raw);
+  return db.$transaction(async (tx) => {
+    if (!scenarioId) {
+      const n = await tx.diagnosisScenario.count({ where: { diagnosisId } });
+      const x = await tx.diagnosisScenario.create({ data: { organizationId: ctx.organizationId, diagnosisId, ...v, sortOrder: n } });
+      await audit(tx, ctx, "occurrence_diagnosis", diagnosisId, "SCENARIO_ADD", v);
+      return { id: x.id };
+    }
+    ensureUuid(scenarioId, "Cenário");
+    const cur = await tx.diagnosisScenario.findFirst({ where: { id: scenarioId, diagnosisId } });
+    if (!cur) throw notFound("Cenário");
+    const u = await tx.diagnosisScenario.update({ where: { id: scenarioId }, data: v });
+    await audit(tx, ctx, "occurrence_diagnosis", diagnosisId, "SCENARIO_UPDATE", diff(cur, u));
+    return { id: scenarioId };
+  });
+}
+
+export async function deleteScenario(ctx: Ctx, scenarioId: string) {
+  requireWrite(ctx);
+  ensureUuid(scenarioId, "Cenário");
+  const x = await db.diagnosisScenario.findFirst({ where: { id: scenarioId, organizationId: ctx.organizationId } });
+  if (!x) throw notFound("Cenário");
+  const d = await loadDiag(ctx, x.diagnosisId);
+  if (!["DRAFT", "RETURNED"].includes(d.diagnosisStatus)) throw conflict("LOCKED", "Diagnóstico enviado ou aprovado: os cenários não podem mudar.");
+  return db.$transaction(async (tx) => {
+    await tx.diagnosisScenario.delete({ where: { id: scenarioId } });
+    await audit(tx, ctx, "occurrence_diagnosis", x.diagnosisId, "SCENARIO_REMOVE", { title: x.title });
+    return { ok: true };
+  });
+}
+
+const ACTION_LABELS: Record<string, string> = {
+  FIELD_CREATE: "Registrada em campo", FIELD_UPDATE: "Alterada em campo", ANALYSIS: "Análise alterada", EVIDENCE_LINK: "Evidência vinculada", EVIDENCE_UNLINK: "Evidência desvinculada",
+  DOCUMENT_LINK: "Documento vinculado", DOCUMENT_UNLINK: "Documento desvinculado", CREATE: "Criado", UPDATE: "Alterado", SUBMIT: "Enviado para validação", APPROVE: "Aprovado",
+  RETURN: "Devolvido", VALIDATE: "Prioridade validada", RECLASSIFY: "Prioridade reclassificada", DISCARD: "Proposta descartada", DEACTIVATE: "Desativado", REACTIVATE: "Reativado",
+  SCENARIO_ADD: "Cenário incluído", SCENARIO_UPDATE: "Cenário alterado", SCENARIO_REMOVE: "Cenário removido",
+};
+const ENTITY_LABELS: Record<string, string> = {
+  field_occurrence: "Ocorrência", occurrence_diagnosis: "Diagnóstico", priority_assessment: "Prioridade", technical_recommendation: "Recomendação",
+  occurrence_investigation: "Investigação", safety_communication: "Comunicação de risco",
+};
+
+/** RF-079/RF-086: histórico de tudo o que mudou na ocorrência (campo e escritório), com autor, hora e valores anteriores e novos. */
+export async function occurrenceHistory(ctx: Ctx, id: string) {
+  await loadOcc(ctx, id);
+  const [diags, prios, recs, invs, comms] = await Promise.all([
+    db.occurrenceDiagnosis.findMany({ where: { occurrenceId: id }, select: { id: true, revision: true } }),
+    db.priorityAssessment.findMany({ where: { occurrenceId: id }, select: { id: true, revision: true } }),
+    db.technicalRecommendation.findMany({ where: { occurrenceId: id }, select: { id: true, publicCode: true } }),
+    db.occurrenceInvestigation.findMany({ where: { occurrenceId: id }, select: { id: true, kind: true } }),
+    db.safetyCommunication.findMany({ where: { occurrenceId: id }, select: { id: true } }),
+  ]);
+  const label = new Map<string, string>([
+    [id, "Ocorrência"], ...diags.map((d) => [d.id, `Diagnóstico rev. ${d.revision}`] as [string, string]), ...prios.map((p) => [p.id, `Prioridade rev. ${p.revision}`] as [string, string]),
+    ...recs.map((r) => [r.id, r.publicCode] as [string, string]), ...invs.map((i) => [i.id, `Investigação: ${i.kind}`] as [string, string]), ...comms.map((c) => [c.id, "Comunicação de risco"] as [string, string]),
+  ]);
+  const rows = await db.auditLog.findMany({ where: { organizationId: ctx.organizationId, entityId: { in: [...label.keys()] } }, orderBy: { createdAt: "desc" }, take: 300 });
+  const names = await userNames(rows.map((r) => r.userId));
+  return rows.map((r) => ({
+    id: r.id, at: ts(r.createdAt), by: r.userId ? names.get(r.userId) ?? null : null, entity: ENTITY_LABELS[r.entityType] ?? r.entityType, target: label.get(r.entityId) ?? null,
+    action: ACTION_LABELS[r.action] ?? r.action, changes: r.changes,
+  }));
+}
+
+/** RF-080: comparação entre duas campanhas do mesmo empreendimento, por componente. */
+export async function compareCampaigns(ctx: Ctx, projectId: string, raw: unknown) {
+  ensureUuid(projectId, "Empreendimento");
+  await loadProject(db, ctx, projectId);
+  const q = compareQuery.parse(raw);
+  const camps = await db.inspectionCampaign.findMany({ where: { id: { in: [q.a, q.b] }, projectId, organizationId: ctx.organizationId } });
+  if (camps.length !== 2) throw invalid("Escolha duas campanhas diferentes deste empreendimento.");
+  const byId = new Map(camps.map((c) => [c.id, c]));
+  const load = (campaignId: string) => db.fieldOccurrence.findMany({
+    where: { organizationId: ctx.organizationId, status: "ACTIVE", record: { campaignId } }, orderBy: { seq: "asc" },
+    select: { id: true, publicCode: true, title: true, currentPriority: true, previousOccurrenceId: true, extentValue: true, extentUnit: true, intensity: true, evolution: true,
+      record: { select: { condition: true, component: { select: { id: true, publicCode: true, name: true } } } }, manifestation: { select: { name: true } }, manifestationText: true },
+  });
+  const [A, B] = await Promise.all([load(q.a), load(q.b)]);
+  const ser = (o: (typeof A)[number]) => ({ id: o.id, publicCode: o.publicCode, title: o.title, priority: o.currentPriority, manifestation: o.manifestation?.name ?? o.manifestationText ?? null,
+    extent: o.extentValue !== null ? `${String(o.extentValue)} ${o.extentUnit ?? ""}`.trim() : null, intensity: o.intensity, evolution: o.evolution, condition: o.record.condition });
+  const usedA = new Set<string>();
+  const comps = new Map<string, { component: { id: string; publicCode: string; name: string }; pairs: { a: ReturnType<typeof ser> | null; b: ReturnType<typeof ser> | null; link: "LINKED" | "NEW" | "NOT_FOUND"; priorityChange: string | null }[] }>();
+  const entry = (c: { id: string; publicCode: string; name: string }) => { if (!comps.has(c.id)) comps.set(c.id, { component: c, pairs: [] }); return comps.get(c.id)!; };
+  for (const b of B) {
+    const a = A.find((x) => x.id === b.previousOccurrenceId) ?? null;
+    if (a) usedA.add(a.id);
+    entry(b.record.component).pairs.push({ a: a && ser(a), b: ser(b), link: a ? "LINKED" : "NEW", priorityChange: a && a.currentPriority !== b.currentPriority ? `${a.currentPriority ?? "—"} → ${b.currentPriority ?? "—"}` : null });
+  }
+  for (const a of A) if (!usedA.has(a.id)) entry(a.record.component).pairs.push({ a: ser(a), b: null, link: "NOT_FOUND", priorityChange: null });
+  const list = [...comps.values()].sort((x, y) => x.component.name.localeCompare(y.component.name, "pt-BR"));
+  const all = list.flatMap((c) => c.pairs);
+  return {
+    a: { id: q.a, code: byId.get(q.a)!.code, title: byId.get(q.a)!.title }, b: { id: q.b, code: byId.get(q.b)!.code, title: byId.get(q.b)!.title },
+    totals: { a: A.length, b: B.length, linked: all.filter((p) => p.link === "LINKED").length, new: all.filter((p) => p.link === "NEW").length, notFound: all.filter((p) => p.link === "NOT_FOUND").length },
+    components: list,
+  };
+}
+
+/** RF-087: investigações ainda não concluídas no empreendimento. */
+export async function pendingInvestigations(ctx: Ctx, projectId: string) {
+  ensureUuid(projectId, "Empreendimento");
+  await loadProject(db, ctx, projectId);
+  const rows = await db.occurrenceInvestigation.findMany({
+    where: { organizationId: ctx.organizationId, investigationStatus: { in: ["NEEDED", "REQUESTED", "IN_PROGRESS"] }, occurrence: { record: { campaign: { projectId } } } },
+    include: { occurrence: { select: { id: true, publicCode: true, title: true } } }, orderBy: [{ dueOn: "asc" }, { createdAt: "asc" }],
+  });
+  const today = new Date().toISOString().slice(0, 10);
+  return rows.map((i) => ({ id: i.id, kind: i.kind, investigationStatus: i.investigationStatus, referredTo: i.referredTo, dueOn: day(i.dueOn), overdue: !!i.dueOn && day(i.dueOn)! < today, occurrence: i.occurrence }));
 }

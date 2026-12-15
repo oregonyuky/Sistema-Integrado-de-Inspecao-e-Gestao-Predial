@@ -14,6 +14,7 @@ const NAV = [
   { href: "/manifestacoes", label: "Manifestações" },
   { href: "/tipos-documento", label: "Tipos de documento" },
   { href: "/instrumentos", label: "Instrumentos" },
+  { href: "/prioridades", label: "Prioridade e risco" },
   { href: "/campo", label: "App de campo" },
   { href: "/responsaveis", label: "Responsáveis" },
   { href: "/usuarios", label: "Usuários", admin: true },

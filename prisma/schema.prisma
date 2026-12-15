@@ -231,6 +231,13 @@ model Organization {
   diagnosisReviews          DiagnosisReview[]
   documentNonConformities   DocumentNonConformity[]
 
+  priorityCriteria         PriorityCriterion[]
+  riskMethodologies        RiskMethodology[]
+  priorityAssessments      PriorityAssessment[]
+  safetyCommunications     SafetyCommunication[]
+  technicalRecommendations TechnicalRecommendation[]
+  diagnosisScenarios       DiagnosisScenario[]
+
   @@map("organizations")
 }
 
@@ -797,6 +804,8 @@ model NormSection {
 
   occurrenceLinks OccurrenceNormSection[]
   nonConformities DocumentNonConformity[]
+
+  priorityCriteria PriorityCriterion[]
 
   @@unique([editionId, ref])
   @@map("norm_sections")
@@ -1813,6 +1822,14 @@ model FieldOccurrence {
   investigations     OccurrenceInvestigation[]
   diagnoses          OccurrenceDiagnosis[]
 
+  // ── MOD-06: prioridade vigente (cópia da última avaliação validada) ──
+  currentPriority      PriorityLevel?            @map("current_priority")
+  priorityDeadline     DateTime?                 @map("priority_deadline") @db.Date
+  immediateRisk        Boolean                   @default(false) @map("immediate_risk")
+  priorityAssessments  PriorityAssessment[]
+  safetyCommunications SafetyCommunication[]
+  recommendations      TechnicalRecommendation[]
+
   @@index([recordId])
   @@map("field_occurrences")
 }
@@ -2253,6 +2270,12 @@ model OccurrenceDiagnosis {
   occurrence   FieldOccurrence   @relation(fields: [occurrenceId], references: [id], onDelete: Restrict)
   reviews      DiagnosisReview[]
 
+  // ── MOD-07 ──
+  limitations      String?
+  causeSnapshot    Json?               @map("cause_snapshot")
+  evidenceSnapshot Json?               @map("evidence_snapshot")
+  scenarios        DiagnosisScenario[]
+
   @@unique([occurrenceId, revision])
   @@map("occurrence_diagnoses")
 }
@@ -2306,4 +2329,183 @@ model DocumentNonConformity {
 
   @@index([organizationId, projectId])
   @@map("document_nonconformities")
+}
+
+// ═══════════════ MOD-06: Classificação de prioridades e risco (RF-069 a RF-076) ═══════════════
+
+enum PriorityLevel {
+  P1
+  P2
+  P3
+
+  @@map("priority_level")
+}
+
+enum AssessmentStatus {
+  PROPOSED
+  VALIDATED
+  SUPERSEDED
+  DISCARDED
+
+  @@map("assessment_status")
+}
+
+/// RF-069/RF-075: critério normativo consultado ao atribuir a prioridade (texto redigido pela organização).
+model PriorityCriterion {
+  id             String        @id @default(uuid()) @db.Uuid
+  organizationId String        @map("organization_id") @db.Uuid
+  level          PriorityLevel
+  title          String
+  description    String
+  normSectionId  String?       @map("norm_section_id") @db.Uuid
+  normReference  String?       @map("norm_reference")
+  builtin        Boolean       @default(false)
+  sortOrder      Int           @default(0) @map("sort_order")
+  status         RecordStatus  @default(ACTIVE)
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  normSection  NormSection?         @relation(fields: [normSectionId], references: [id], onDelete: Restrict)
+  assessments  PriorityAssessment[]
+
+  @@index([organizationId, level])
+  @@map("priority_criteria")
+}
+
+/// RF-071/RF-075: metodologia auxiliar de probabilidade × consequência, configurável. Não substitui a prioridade normativa.
+model RiskMethodology {
+  id                String       @id @default(uuid()) @db.Uuid
+  organizationId    String       @map("organization_id") @db.Uuid
+  code              String
+  name              String
+  description       String?
+  probabilityLabel  String       @default("Probabilidade") @map("probability_label")
+  consequenceLabel  String       @default("Consequência") @map("consequence_label")
+  probabilityLevels String[]     @map("probability_levels")
+  consequenceLevels String[]     @map("consequence_levels")
+  bands             Json
+  builtin           Boolean      @default(false)
+  status            RecordStatus @default(ACTIVE)
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  assessments  PriorityAssessment[]
+
+  @@unique([organizationId, code])
+  @@map("risk_methodologies")
+}
+
+/// RF-069 a RF-076: cada avaliação de prioridade é um registro próprio; a validada vigente é copiada para a ocorrência.
+model PriorityAssessment {
+  id                     String           @id @default(uuid()) @db.Uuid
+  organizationId         String           @map("organization_id") @db.Uuid
+  occurrenceId           String           @map("occurrence_id") @db.Uuid
+  revision               Int
+  priority               PriorityLevel
+  criterionId            String?          @map("criterion_id") @db.Uuid
+  justification          String?
+  treatmentDeadline      DateTime?        @map("treatment_deadline") @db.Date
+  deadlineNote           String?          @map("deadline_note")
+  immediateRisk          Boolean          @default(false) @map("immediate_risk")
+  immediateMeasures      String?          @map("immediate_measures")
+  reclassificationReason String?          @map("reclassification_reason")
+  methodologyId          String?          @map("methodology_id") @db.Uuid
+  probabilityLevel       Int?             @map("probability_level")
+  consequenceLevel       Int?             @map("consequence_level")
+  riskScore              Int?             @map("risk_score")
+  riskBand               String?          @map("risk_band")
+  assessmentStatus       AssessmentStatus @default(PROPOSED) @map("assessment_status")
+  createdById            String           @map("created_by_id") @db.Uuid
+  updatedById            String           @map("updated_by_id") @db.Uuid
+  validatedById          String?          @map("validated_by_id") @db.Uuid
+  validatedAt            DateTime?        @map("validated_at") @db.Timestamptz(6)
+  supersededAt           DateTime?        @map("superseded_at") @db.Timestamptz(6)
+  createdAt              DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  occurrence   FieldOccurrence    @relation(fields: [occurrenceId], references: [id], onDelete: Restrict)
+  criterion    PriorityCriterion? @relation(fields: [criterionId], references: [id], onDelete: Restrict)
+  methodology  RiskMethodology?   @relation(fields: [methodologyId], references: [id], onDelete: Restrict)
+
+  @@unique([occurrenceId, revision])
+  @@map("priority_assessments")
+}
+
+/// RF-072: comunicação imediata de situação de risco à segurança.
+model SafetyCommunication {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  occurrenceId   String   @map("occurrence_id") @db.Uuid
+  communicatedAt DateTime @map("communicated_at") @db.Timestamptz(6)
+  communicatedTo String   @map("communicated_to")
+  channel        String
+  message        String
+  measuresTaken  String?  @map("measures_taken")
+  createdById    String   @map("created_by_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  occurrence   FieldOccurrence @relation(fields: [occurrenceId], references: [id], onDelete: Restrict)
+
+  @@index([occurrenceId])
+  @@map("safety_communications")
+}
+
+// ═══════════════ MOD-07: Central de análise técnica (RF-077 a RF-087) ═══════════════
+
+enum RecommendationKind {
+  CORRECTIVE
+  PREVENTIVE
+  INVESTIGATIVE
+
+  @@map("recommendation_kind")
+}
+
+/// RF-084: recomendação técnica (ação corretiva, preventiva ou investigativa) com identificador próprio.
+model TechnicalRecommendation {
+  id                String             @id @default(uuid()) @db.Uuid
+  seq               Int                @unique @default(autoincrement())
+  publicCode        String             @unique @default("") @map("public_code") // REC-000001
+  organizationId    String             @map("organization_id") @db.Uuid
+  occurrenceId      String             @map("occurrence_id") @db.Uuid
+  kind              RecommendationKind
+  title             String
+  description       String
+  suggestedDeadline DateTime?          @map("suggested_deadline") @db.Date
+  status            RecordStatus       @default(ACTIVE)
+  createdById       String             @map("created_by_id") @db.Uuid
+  updatedById       String             @map("updated_by_id") @db.Uuid
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  occurrence   FieldOccurrence @relation(fields: [occurrenceId], references: [id], onDelete: Restrict)
+
+  @@index([occurrenceId])
+  @@map("technical_recommendations")
+}
+
+/// RF-083: cenários fundamentados de evolução no diagnóstico.
+model DiagnosisScenario {
+  id                String   @id @default(uuid()) @db.Uuid
+  organizationId    String   @map("organization_id") @db.Uuid
+  diagnosisId       String   @map("diagnosis_id") @db.Uuid
+  title             String
+  assumption        String?
+  expectedEvolution String   @map("expected_evolution")
+  consequences      String?
+  horizon           String?
+  basis             String
+  sortOrder         Int      @default(0) @map("sort_order")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  diagnosis    OccurrenceDiagnosis @relation(fields: [diagnosisId], references: [id], onDelete: Restrict)
+
+  @@index([diagnosisId])
+  @@map("diagnosis_scenarios")
 }

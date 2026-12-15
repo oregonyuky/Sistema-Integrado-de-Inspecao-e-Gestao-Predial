@@ -9,6 +9,7 @@ export default function ProjectLayout({ children, params }: { children: React.Re
   const { id } = use(params);
   const path = usePathname();
   const { data, error, loading, reload } = useFetch<ProjectInfo>(`/api/projects/${id}`);
+  const risks = useFetch<{ id: string }[]>(`/api/projects/${id}/immediate-risks`);
   const base = `/empreendimentos/${id}`;
   if (path.endsWith("/editar")) {
     return (
@@ -30,6 +31,7 @@ export default function ProjectLayout({ children, params }: { children: React.Re
               <div className="meta"><span className="mono">{data.code}</span><StatusBadge status={data.status} /><span>Cliente: <Link href={`/clientes/${data.client.id}`}>{data.client.name}</Link></span></div>
             </div>
           </div>
+          {(risks.data ?? []).length > 0 && !path.endsWith("/ocorrencias") && <div className="alert alert-bad" role="alert" style={{ marginBottom: 12 }}><b>{risks.data!.length} situação(ões) de risco imediato à segurança.</b> <Link href={`${base}/ocorrencias`}>Ver na central de ocorrências</Link></div>}
           {data.status === "INACTIVE" && <div className="alert alert-warn" style={{ marginBottom: 16 }}>Empreendimento inativo: somente consulta. Reative-o na lista de empreendimentos para voltar a editar.</div>}
           <nav className="tabs" aria-label="Seções do empreendimento">
             {tabs.map(([href, label]) => <Link key={href} href={href} aria-current={path === href || (href !== base && path.startsWith(href + "/")) ? "page" : undefined}>{label}</Link>)}

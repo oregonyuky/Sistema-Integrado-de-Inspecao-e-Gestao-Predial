@@ -6,6 +6,7 @@ import { useProject } from "@/components/ProjectContext";
 import { FormModal, type Field, type FormState } from "@/components/FormModal";
 import { fdt } from "@/components/field-ui";
 import { fdate } from "@/components/doc-ui";
+import { HistoryPanel, PriorityBadge, PrioritySection, RecommendationsSection, ScenarioList, type Assessment, type Prio } from "@/components/PriorityPanels";
 import { ErrorBox, Loading, opts, useAction, useCan, useConfirm, useFetch, useSession } from "@/ui/kit";
 import { distributionLabels, intensityLabels, transcriptLabels } from "@/lib/field";
 import {
@@ -15,7 +16,9 @@ import {
 
 type W = { by: string | null; at: string; deviceAt?: string | null };
 type Diag = {
-  id: string; revision: number; outcome: keyof typeof diagnosisOutcomeLabels | null; conclusion: string | null; basis: string | null; inconclusiveReason: string | null;
+  id: string; revision: number; limitations: string | null; causeSnapshot: Record<string, string | null> | null;
+  evidenceSnapshot: { photos: { id: string; label: string }[]; measurements: { id: string; label: string }[]; documents: { id: string; label: string }[] } | null;
+  scenarios: { id: string; title: string; assumption: string | null; expectedEvolution: string; consequences: string | null; horizon: string | null; basis: string }[]; outcome: keyof typeof diagnosisOutcomeLabels | null; conclusion: string | null; basis: string | null; inconclusiveReason: string | null;
   prognosisEvolution: string | null; prognosisConsequences: string | null; prognosisBasis: string | null; diagnosisStatus: keyof typeof diagnosisStatusLabels;
   author: string | null; submittedBy: string | null; submittedById: string | null; submittedAt: string | null; approvedBy: string | null; approvedAt: string | null; approverRegistry: string | null;
   createdAt: string; updatedBy: string | null; updatedAt: string;
@@ -24,6 +27,9 @@ type Diag = {
 type Inv = { id: string; kind: string; specialty: string | null; justification: string; referredTo: string | null; investigationStatus: keyof typeof investigationStatusLabels; requestedOn: string | null; dueOn: string | null; completedOn: string | null; resultSummary: string | null; document: { id: string; title: string } | null; createdBy: string | null; createdAt: string; updatedBy: string | null; updatedAt: string };
 type Occ = {
   id: string; publicCode: string; status: string; recordId: string; projectId: string;
+  currentPriority: Prio | null; priorityDeadline: string | null; immediateRisk: boolean; priorities: Assessment[];
+  communications: { id: string; communicatedAt: string; communicatedTo: string; channel: string; message: string; measuresTaken: string | null; createdBy: string | null }[];
+  recommendations: { id: string; publicCode: string; kind: "CORRECTIVE" | "PREVENTIVE" | "INVESTIGATIVE"; title: string; description: string; suggestedDeadline: string | null; status: string; createdBy: string | null; createdAt: string; updatedBy: string | null; updatedAt: string }[];
   campaign: { id: string; code: string; title: string; status: string }; component: { id: string; publicCode: string; name: string; tag: string | null };
   path: { area: string | null; floor: string | null; room: string | null; system: string | null; type: string | null };
   fields: Record<string, string | number | null>;
@@ -79,6 +85,7 @@ export default function OccurrencePage({ params }: { params: Promise<{ oid: stri
   }
   const diagFields: Field[] = [
     { name: "outcome", label: "Resultado", kind: "select", options: opts(diagnosisOutcomeLabels), span: 6 },
+    { name: "limitations", label: "Limitações do diagnóstico", kind: "area", maxLength: 4000, hint: "O que não pôde ser verificado e como isso afeta a conclusão." },
     { name: "conclusion", label: "Conclusão técnica", kind: "area", maxLength: 10000 },
     { name: "basis", label: "Fundamentação", kind: "area", maxLength: 10000, hint: "Evidências, ensaios, medições e raciocínio que sustentam a conclusão." },
     { name: "inconclusiveReason", label: "Por que é inconclusivo e o que falta investigar", kind: "area", maxLength: 4000, hint: "Obrigatório quando o resultado é inconclusivo." },
@@ -86,7 +93,7 @@ export default function OccurrencePage({ params }: { params: Promise<{ oid: stri
     { name: "prognosisConsequences", label: "Prognóstico: consequências", kind: "area", maxLength: 4000 },
     { name: "prognosisBasis", label: "Fundamentação do prognóstico", kind: "area", maxLength: 4000, hint: "Obrigatória quando houver prognóstico." },
   ];
-  const diagVals = (d?: Diag) => Object.fromEntries(["outcome", "conclusion", "basis", "inconclusiveReason", "prognosisEvolution", "prognosisConsequences", "prognosisBasis"].map((k) => [k, str(d?.[k as keyof Diag])]));
+  const diagVals = (d?: Diag) => Object.fromEntries(["limitations", "outcome", "conclusion", "basis", "inconclusiveReason", "prognosisEvolution", "prognosisConsequences", "prognosisBasis"].map((k) => [k, str(d?.[k as keyof Diag])]));
   const invFields: Field[] = [
     { name: "kind", label: "Avaliação ou ensaio", required: true, maxLength: 200, span: 6, hint: "Ex.: sondagem, ensaio de esclerometria, laudo estrutural" },
     { name: "specialty", label: "Especialidade", maxLength: 200, span: 6 },
@@ -110,6 +117,7 @@ export default function OccurrencePage({ params }: { params: Promise<{ oid: stri
           <div style={{ minWidth: 0 }}><h2 style={{ margin: 0 }}><span className="mono">{data.publicCode}</span> · {str(f.title)}</h2>
             <div className="meta"><span>Campanha <Link href={`/empreendimentos/${project.id}/campanhas/${data.campaign.id}`}>{data.campaign.code}</Link></span>
               <span>Componente <Link href={`/empreendimentos/${project.id}/componentes/${data.component.id}`}>{data.component.name}</Link> <span className="mono">{data.component.publicCode}</span></span>
+              <PriorityBadge p={data.currentPriority} />{data.immediateRisk && <span className="badge badge-bad">Risco imediato</span>}
               {data.maxRisk && <span className={`badge ${riskBadge[data.maxRisk]}`}>Risco {riskLevelLabels[data.maxRisk].toLowerCase()}</span>}
               {data.status !== "ACTIVE" && <span className="badge badge-off">removida em campo</span>}</div></div>
           {w && <button className="btn" onClick={() => open("Identificação e localização", [
@@ -194,6 +202,8 @@ export default function OccurrencePage({ params }: { params: Promise<{ oid: stri
         </section>
       </div>
 
+      <PrioritySection occurrenceId={oid} current={data.currentPriority} deadline={data.priorityDeadline} immediate={data.immediateRisk} priorities={data.priorities} communications={data.communications} writable={w} reload={reload} />
+
       <section className="panel">
         <div className="sectionhead"><h2>Evolução (RF-063)</h2>{w && <button className="btn btn-sm" onClick={() => open("Evolução", [
           { name: "evolution", label: "Evolução", kind: "select", options: opts(evolutionLabels), span: 6 },
@@ -270,13 +280,20 @@ export default function OccurrencePage({ params }: { params: Promise<{ oid: stri
                 <dt>Conclusão</dt><dd>{show(d.conclusion)}</dd>
                 <dt>Fundamentação</dt><dd>{show(d.basis)}</dd>
                 {d.outcome === "INCONCLUSIVE" && <><dt>Por que é inconclusivo</dt><dd>{show(d.inconclusiveReason)}</dd></>}
+                <dt>Limitações</dt><dd>{show(d.limitations)}</dd>
+                {d.causeSnapshot && <><dt>Causa e mecanismo considerados</dt><dd>{d.causeSnapshot.causeStatus ? causeStatusLabels[d.causeSnapshot.causeStatus as keyof typeof causeStatusLabels] : "—"}{d.causeSnapshot.causeDescription && `: ${d.causeSnapshot.causeDescription}`}{d.causeSnapshot.mechanismDescription && <div className="sub">Mecanismo: {d.causeSnapshot.mechanismDescription}</div>}<div className="hint">Gravado no envio para validação.</div></dd></>}
+                {d.evidenceSnapshot && <><dt>Evidências consideradas</dt><dd>{[...d.evidenceSnapshot.photos.map((x) => `Foto: ${x.label}`), ...d.evidenceSnapshot.measurements.map((x) => `Medida: ${x.label}`), ...d.evidenceSnapshot.documents.map((x) => `Documento: ${x.label}`)].map((t, i) => <div key={i}>{t}</div>)}{!d.evidenceSnapshot.photos.length && !d.evidenceSnapshot.measurements.length && !d.evidenceSnapshot.documents.length && <span className="muted">Nenhuma</span>}</dd></>}
                 <dt>Prognóstico</dt><dd>{d.prognosisEvolution || d.prognosisConsequences ? <>{d.prognosisEvolution && <div><b>Evolução provável:</b> {d.prognosisEvolution}</div>}{d.prognosisConsequences && <div><b>Consequências:</b> {d.prognosisConsequences}</div>}{d.prognosisBasis && <div><b>Fundamentação:</b> {d.prognosisBasis}</div>}</> : <span className="muted">Não registrado</span>}</dd>
                 <dt>Autoria</dt><dd className="who">Elaborado por {d.author} em {fdt(d.createdAt)}{d.submittedAt && ` · enviado por ${d.submittedBy} em ${fdt(d.submittedAt)}`}{d.approvedAt && ` · aprovado por ${d.approvedBy} (${d.approverRegistry}) em ${fdt(d.approvedAt)}`}</dd>
               </dl>
+              <ScenarioList diagnosisId={d.id} items={d.scenarios} editable={w && ["DRAFT", "RETURNED"].includes(d.diagnosisStatus)} reload={reload} />
               {d.reviews.length > 0 && <><h3>Revisões</h3><ul className="rowlist">{d.reviews.map((r) => <li key={r.id} style={{ display: "block" }}><span className={`badge ${r.decision === "APPROVED" ? "badge-ok" : "badge-warn"}`}>{r.decision === "APPROVED" ? "Aprovado" : "Devolvido"}</span> por {r.reviewer} ({r.registry}) em {fdt(r.at)}{r.comments && <div className="prewrap">{r.comments}</div>}</li>)}</ul></>}
             </article>);
         })}
       </section>
+
+      <RecommendationsSection occurrenceId={oid} items={data.recommendations} writable={w} reload={reload} />
+      <HistoryPanel occurrenceId={oid} />
 
       {modal && <FormModal title={modal.title} fields={modal.fields} state={modal.state} okMsg={modal.ok} wide
         onClose={() => setModal(null)} onSaved={() => { setModal(null); reload(); }}

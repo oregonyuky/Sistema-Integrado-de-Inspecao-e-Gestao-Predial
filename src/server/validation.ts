@@ -35,6 +35,8 @@ import {
   InvestigationStatus,
   DiagnosisOutcome,
   UserRole,
+  PriorityLevel,
+  RecommendationKind,
 } from "@prisma/client";
 import { BR_STATES, isValidCNPJ, isValidCPF, normalizeDocument } from "@/lib/document";
 
@@ -766,6 +768,11 @@ export const occurrenceListQuery = z.object({
   q: optText(100),
   campaignId: uuid.optional(),
   diagnosis: z.enum(["NONE", "DRAFT", "IN_REVIEW", "RETURNED", "APPROVED"]).optional(),
+  priority: z.enum(["P1", "P2", "P3", "NONE"]).optional(),
+  systemId: uuid.optional(),
+  areaId: uuid.optional(),
+  pending: z.enum(["1"]).optional(),
+  immediate: z.enum(["1"]).optional(),
   risk: z.enum(["HIGH", "MEDIUM"]).optional(),
   investigation: z.enum(["OPEN"]).optional(),
   status: statusFilter,
@@ -798,6 +805,7 @@ export const investigationSchema = z
     if (v.dueOn && v.requestedOn && v.dueOn < v.requestedOn) c.addIssue({ code: "custom", path: ["dueOn"], message: "O prazo deve ser posterior ao encaminhamento." });
   });
 export const diagnosisSchema = z.object({
+  limitations: optText(4000),
   outcome: optEnum(DiagnosisOutcome, "Resultado inválido."),
   conclusion: optText(10000),
   basis: optText(10000),
@@ -834,3 +842,69 @@ export const userUpdateSchema = z.object({
   technicalReviewer: z.boolean().default(false),
   professionalRegistry: optText(100),
 }).superRefine((v, c) => { if (v.technicalReviewer && !v.professionalRegistry) c.addIssue({ code: "custom", path: ["professionalRegistry"], message: "Informe o registro profissional (CREA/CAU)." }); });
+
+// ═════════════ MOD-06/MOD-07: prioridades, risco, recomendações, cenários ═════════════
+
+const isoDateTime = z.string({ required_error: REQUIRED }).refine((v) => !Number.isNaN(Date.parse(v)), "Data e hora inválidas.");
+export const priorityCriterionSchema = z.object({
+  level: nativeEnum(PriorityLevel, "Selecione a prioridade."),
+  title: reqText(200),
+  description: reqText(4000),
+  normSectionId: optUuid5,
+  normReference: optText(500),
+});
+export const methodologySchema = z
+  .object({
+    code,
+    name: reqText(200),
+    description: optText(2000),
+    probabilityLabel: reqText(60),
+    consequenceLabel: reqText(60),
+    probabilityLevels: z.array(reqText(60)).min(2, "Informe pelo menos 2 níveis.").max(10, "No máximo 10 níveis."),
+    consequenceLevels: z.array(reqText(60)).min(2, "Informe pelo menos 2 níveis.").max(10, "No máximo 10 níveis."),
+    bands: z.array(z.object({ max: z.number().int().min(1), label: reqText(60) })).min(1, "Informe pelo menos uma faixa.").max(10),
+  })
+  .superRefine((v, c) => {
+    const top = v.probabilityLevels.length * v.consequenceLevels.length;
+    const sorted = [...v.bands].sort((a, b) => a.max - b.max);
+    if (sorted.some((b, i) => i > 0 && b.max === sorted[i - 1].max)) c.addIssue({ code: "custom", path: ["bands"], message: "Os limites das faixas devem ser diferentes." });
+    if (sorted[sorted.length - 1].max < top) c.addIssue({ code: "custom", path: ["bands"], message: `A última faixa deve ir até ${top} (maior resultado possível).` });
+  });
+export const assessmentSchema = z.object({
+  priority: nativeEnum(PriorityLevel, "Selecione P1, P2 ou P3."),
+  criterionId: optUuid5,
+  justification: optText(4000),
+  treatmentDeadline: optIsoDate,
+  deadlineNote: optText(500),
+  immediateRisk: z.boolean().default(false),
+  immediateMeasures: optText(4000),
+  reclassificationReason: optText(4000),
+  methodologyId: optUuid5,
+  probabilityLevel: optNumber({ min: 1, max: 10, int: true }),
+  consequenceLevel: optNumber({ min: 1, max: 10, int: true }),
+}).superRefine((v, c) => {
+  if (v.immediateRisk && !v.immediateMeasures) c.addIssue({ code: "custom", path: ["immediateMeasures"], message: "Descreva as medidas imediatas necessárias." });
+  if (v.methodologyId && (!v.probabilityLevel || !v.consequenceLevel)) c.addIssue({ code: "custom", path: ["probabilityLevel"], message: "Informe os dois níveis da matriz." });
+});
+export const safetyCommunicationSchema = z.object({
+  communicatedAt: isoDateTime,
+  communicatedTo: reqText(200),
+  channel: reqText(100),
+  message: reqText(4000),
+  measuresTaken: optText(4000),
+});
+export const recommendationSchema = z.object({
+  kind: nativeEnum(RecommendationKind, "Selecione o tipo de ação."),
+  title: reqText(200),
+  description: reqText(8000),
+  suggestedDeadline: optIsoDate,
+});
+export const scenarioSchema = z.object({
+  title: reqText(200),
+  assumption: optText(2000),
+  expectedEvolution: reqText(4000),
+  consequences: optText(4000),
+  horizon: optText(200),
+  basis: reqText(4000),
+});
+export const compareQuery = z.object({ a: uuid, b: uuid });

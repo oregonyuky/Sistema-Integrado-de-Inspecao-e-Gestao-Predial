@@ -20,7 +20,7 @@ npm test                        # exige TEST_DATABASE_URL apontando para um banc
 ```
 Anexos são gravados em `STORAGE_DIR` (fora de `public/`) e só são servidos por `/api/attachments/:id`, autenticado.
 
-> 📖 Guia completo de todas as telas (RF01, MOD-02, melhorias e MOD-03 a MOD-05): **[README-TELAS.md](README-TELAS.md)**
+> 📖 Guia completo de todas as telas (RF01, MOD-02, melhorias e MOD-03 a MOD-07): **[README-TELAS.md](README-TELAS.md)**
 
 ## Telas do sistema e como funcionam
 
@@ -489,4 +489,97 @@ Sem erros de página. A ficha não tem rolagem horizontal a 390 px.
 - Não há relatório ou laudo impresso com as ocorrências e diagnósticos.
 - Usuários: a tela é mínima, sem troca de senha nem recuperação de acesso. A senha inicial é digitada e exibida em texto no formulário do administrador.
 - Uma evidência (foto, medida ou áudio) só pode estar ligada a uma ocorrência por vez.
+
+---
+
+# MOD-06 — Prioridades e risco · MOD-07 — Central de análise técnica
+
+Telas explicadas em [README-TELAS.md](README-TELAS.md#parte-7--prioridades-e-risco-mod-06-e-central-de-análise-técnica-mod-07). Para atualizar um clone existente:
+```bash
+git pull && npm install && npx prisma generate
+npm run db:migrate        # aplica 2 migrações novas: 20270105000000_priority_analysis e 20270105000100_priority_analysis_integrity
+npm run build && npm start
+```
+Os critérios de P1, P2 e P3 e a matriz auxiliar 3×3 são criados automaticamente no primeiro acesso de cada organização.
+
+> ⚠️ **Critérios de prioridade.** A ABNT NBR 16747 classifica as recomendações em três patamares de prioridade. Os textos padrão de P1, P2 e P3 foram **redigidos para o sistema** e **não reproduzem a norma**. A equipe técnica deve conferi-los, ajustar a redação no menu **Prioridade e risco** e ligar cada critério à seção da norma na biblioteca.
+
+## Situação dos requisitos
+| RF | Requisito | Situação |
+|---|---|---|
+| RF-069 | P1/P2/P3 conforme critério normativo | Implementado. O profissional escolhe e consulta o critério, e nada é deduzido da manifestação. Os textos padrão precisam ser conferidos (acima) |
+| RF-070 | Justificativa obrigatória | Implementado: a validação é bloqueada sem justificativa, no serviço e no banco |
+| RF-071 | Matriz auxiliar separada da prioridade | Implementado (probabilidade × consequência, resultado e faixa gravados na avaliação) |
+| RF-072 | Risco à segurança | Implementado: faixa em destaque para perfis de edição e registro de comunicação imediata. **Não envia** e-mail nem SMS |
+| RF-073 | Prazo de tratamento | Implementado (obrigatório para validar) |
+| RF-074 | Reclassificação justificada | Implementado (motivo obrigatório) |
+| RF-075 | Metodologia auxiliar configurável | Implementado (administrador, níveis de 2 a 10, faixas). Só aceita resultado como produto dos dois eixos |
+| RF-076 | Histórico de prioridades | Implementado (avaliações imutáveis depois de validadas, nada é apagado) |
+| RF-077 | Central de ocorrências por campanha | Implementado |
+| RF-078 | Filtros por sistema, localização e prioridade | Implementado |
+| RF-079 | Complementar registros preservando alterações | Implementado (histórico com valor anterior e novo, campo e escritório) |
+| RF-080 | Comparação entre campanhas | Implementado (persistentes, novas, não reencontradas). Depende do vínculo "mesma ocorrência" feito na ficha: **não há correspondência automática** |
+| RF-081 | Diagnóstico com evidências e limitações | Implementado (campo de limitações e evidências gravadas no envio) |
+| RF-082 | Causas e mecanismos relacionados ao diagnóstico | Implementado (gravados no envio) |
+| RF-083 | Cenários de evolução | Implementado |
+| RF-084 | Recomendação técnica | Implementado (REC-000001; corretiva, preventiva, investigativa) |
+| RF-085 | Encaminhar para especialista | Implementado pela investigação complementar do MOD-05, listada nas pendências |
+| RF-086 | Autor, revisor, versão e aprovação | Implementado (diagnóstico e prioridade) |
+| RF-087 | Pendências técnicas | Implementado (motivos por ocorrência e investigações pendentes) |
+
+## Regras garantidas também no banco de dados
+- A avaliação validada exige justificativa, prazo e um validador que seja revisor técnico ativo.
+- Fica no máximo uma avaliação validada e uma proposta por ocorrência.
+- A avaliação validada não muda, só pode virar "substituída", e as avaliações não são apagadas.
+- Risco imediato exige as medidas. Comunicações de risco não podem ser alteradas nem apagadas.
+- A matriz exige os dois níveis.
+- Cenários e o que foi gravado no envio do diagnóstico ficam travados depois do envio.
+- Recomendações têm código REC imutável e não são apagadas.
+
+## Tabelas e API
+6 tabelas novas: `priority_criteria`, `risk_methodologies`, `priority_assessments`, `safety_communications`, `technical_recommendations` e `diagnosis_scenarios`. Também ganharam colunas novas:
+- `field_occurrences`: `current_priority`, `priority_deadline` e `immediate_risk`;
+- `occurrence_diagnoses`: `limitations`, `cause_snapshot` e `evidence_snapshot`.
+
+23 rotas novas:
+- `/api/priority-criteria`, `/api/risk-methodologies` (+ `:id`, `deactivate`, `reactivate`);
+- `/api/occurrences/:id/priorities`, `/api/priority-assessments/:id` (+ `/validate`, `/discard`);
+- `/api/occurrences/:id/communications`, `/api/projects/:id/immediate-risks`;
+- `/api/occurrences/:id/recommendations`, `/api/recommendations/:id` (+ status);
+- `/api/diagnoses/:id/scenarios`, `/api/diagnosis-scenarios/:id`;
+- `/api/occurrences/:id/history`, `/api/projects/:id/occurrence-comparison`, `/api/projects/:id/pending-investigations`.
+
+## Testes executados
+`npm test`: **239 testes passando** contra PostgreSQL real, dos quais 11 são do MOD-06/07. Eles cobrem:
+- critério do nível certo e nada deduzido;
+- validação bloqueada sem justificativa e sem prazo, e só pelo revisor;
+- matriz separada da prioridade e configurável, sem alterar o histórico;
+- risco imediato com destaque só para perfis de edição e comunicação imutável;
+- reclassificação com motivo e histórico preservado;
+- filtros de sistema, localização e prioridade;
+- histórico com valor anterior e novo;
+- comparação entre campanhas;
+- diagnóstico com limitações, cenários e o que foi gravado no envio;
+- recomendações;
+- pendências.
+
+`tsc --noEmit` e `next build` passaram sem erros. As 16 migrações foram aplicadas em um banco novo com um usuário sem permissão de criar no banco.
+
+**Teste no navegador** (Chromium via Playwright, script não versionado):
+1. Propus P2 pela tela.
+2. Como a revisora, a validação **foi bloqueada** por falta de justificativa e prazo.
+3. A revisora completou a proposta (com a matriz auxiliar) e validou.
+4. O administrador reclassificou para P1 com risco imediato e motivo, e a revisora validou.
+5. Registrei a comunicação imediata e uma recomendação, e conferi o histórico.
+6. Usei os filtros (P1), as pendências e a comparação entre CAMP-002 e CAMP-003.
+7. Conferi a faixa de risco em outra aba do empreendimento.
+
+Sem erros de página. Central e ficha sem rolagem horizontal a 390 px.
+
+## Limitações do MOD-06/07
+- Textos padrão dos critérios a conferir com a norma (acima).
+- O alerta de risco imediato aparece só nas telas, sem e-mail nem SMS. As notificações estão previstas no MOD-14.
+- Na comparação, a correspondência entre ocorrências de campanhas diferentes é manual.
+- A metodologia auxiliar usa sempre o produto dos dois eixos (não há fórmulas como a do GUT com três fatores).
+- O formulário de comunicação imediata pede a data e a hora em texto (AAAA-MM-DDTHH:MM), já preenchidas com o momento atual.
 
