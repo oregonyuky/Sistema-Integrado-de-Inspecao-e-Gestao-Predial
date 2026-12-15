@@ -1,6 +1,6 @@
 # O que cada tela faz
 
-Guia das telas do SIIGP (RF01, MOD-02 a MOD-08 e MOD-11). Todas exigem login. Perfis: **Administrador** (tudo), **Editor** (cadastra e edita; não desativa itens do catálogo) e **Leitor** (somente consulta). Itens nunca são apagados: são **desativados** e continuam consultáveis.
+Guia das telas do SIIGP (RF01, MOD-02 a MOD-09 e MOD-11). Todas exigem login. Perfis: **Administrador** (tudo), **Editor** (cadastra e edita; não desativa itens do catálogo) e **Leitor** (somente consulta). Itens nunca são apagados: são **desativados** e continuam consultáveis.
 
 Menu lateral: Empreendimentos · Clientes · Catálogo técnico · Normas · Manifestações · Tipos de documento · Instrumentos · Prioridade e risco · Modelo de laudo · App de campo · Responsáveis · Usuários (só administrador).
 Abas do empreendimento: Visão geral · Estrutura física · Sistemas · Componentes · Intervenções · Documentos · Anamnese · Avaliações · Campanhas · Ocorrências · Responsáveis · Histórico.
@@ -468,4 +468,49 @@ Páginas do PDF e do DOCX gerados. O DOCX aparece aqui aberto no LibreOffice, e 
 ### Menu › Modelo de laudo
 ![Modelo](docs/screenshots/mod08-modelo.png)
 O modelo tem **13 seções fixas**, de Identificação a Responsabilidade técnica. O administrador muda o título e o texto de abertura de cada seção em **Criar nova versão**, que também pede o motivo da mudança. As versões anteriores não mudam, e cada revisão do laudo guarda a versão do modelo que usou.
+
+---
+
+## Parte 10 — Plano de manutenção (MOD-09)
+
+Fica na aba **Empreendimento › Manutenção**. **Novo plano** pede o título, o início do calendário e o horizonte em meses, e o plano recebe o código **PMP-000001**.
+
+### Atividades
+![Atividades](docs/screenshots/mod09-atividades.png)
+**Nova atividade** (código **MNT-000001**) tem estes campos:
+- **sistema ou componente**: o sistema precisa estar selecionado no empreendimento;
+- **tipo**: preventiva, corretiva, rotineira ou preditiva;
+- **periodicidade**: a cada N dias, semanas, meses ou anos, ou uma vez só, com a **referência que a justifica** (obrigatória);
+- primeira data;
+- **procedimento** e **forma de verificação**;
+- **equipe ou empresa responsável**, do cadastro de Responsáveis;
+- **manuais e projetos** do empreendimento, **seções de normas** da biblioteca e outras referências;
+- **materiais, equipamentos e mão de obra**;
+- **custo estimado por execução**.
+
+### Calendário e controle
+![Calendário](docs/screenshots/mod09-calendario.png)
+- O calendário é **gerado pela periodicidade** dentro do período do plano. Se a primeira data for dia 31, nos meses mais curtos a atividade cai no último dia do mês.
+- Cada data aparece com uma destas situações:
+  - **Atrasada**: venceu e não foi feita;
+  - **Pendente**: vence nos próximos 30 dias;
+  - **Prevista**;
+  - **Realizada**.
+- No topo ficam as contagens e o custo estimado e realizado do período. O filtro **Situação** mostra só uma das situações.
+- **Registrar execução** vale para a data prevista escolhida. Os campos são a data da execução (não pode ser futura), quem executou, o custo realizado e observações. Datas que não fazem parte da periodicidade são recusadas.
+
+### Ficha da atividade
+![Atividade](docs/screenshots/mod09-atividade.png)
+- Mostra procedimento, verificação, referências, recursos e custo.
+- **Execuções:** cada uma pode receber **comprovações**, com descrição e arquivo (foto, PDF…). Uma execução pode ser **anulada** com motivo, e continua registrada.
+- **Histórico:** cada alteração aparece com o valor anterior e o novo, por exemplo a mudança de "MONTHS" para "WEEKS".
+
+### Versões do plano
+![Versões](docs/screenshots/mod09-versoes.png)
+- Quando as atividades mudam, aparece o aviso **"alterações não publicadas"**. **Publicar versão** congela a lista de atividades (com resumo SHA-256) e registra:
+  - a **origem**: versão inicial, após inspeção (com a campanha), após intervenção (com a intervenção), revisão periódica ou outro motivo;
+  - o motivo.
+- **Ver atividades desta versão** mostra o plano exatamente como foi publicado:
+
+![Versão 1](docs/screenshots/mod09-versao1.png)
 

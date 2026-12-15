@@ -990,3 +990,65 @@ export const reportRevisionSchema = z.object({
   evaluationIds: uuidArr,
 });
 export const reportNewRevisionSchema = z.object({ reason: reqText(2000) });
+
+// ═════════════ MOD-09 — Plano de manutenção ═════════════
+
+const money = z.union([z.number(), z.string()]).nullish().transform((v, c) => {
+  if (v === null || v === undefined || v === "") return null;
+  const n = typeof v === "number" ? v : Number(String(v).replace(/\./g, "").replace(",", "."));
+  if (!Number.isFinite(n) || n < 0 || n > 1e11) { c.addIssue({ code: "custom", message: "Valor inválido." }); return z.NEVER; }
+  return Math.round(n * 100) / 100;
+});
+export const maintenancePlanSchema = z.object({
+  title: reqText(200),
+  description: optText(4000),
+  startDate: isoDate,
+  horizonMonths: z.coerce.number({ invalid_type_error: "Informe o horizonte." }).int().min(1, "Mínimo 1 mês.").max(120, "Máximo 120 meses."),
+});
+export const maintenanceActivitySchema = z
+  .object({
+    target: z.enum(["SYSTEM", "COMPONENT"], { errorMap: () => ({ message: "Escolha sistema ou componente." }) }),
+    systemId: optUuid11,
+    componentId: optUuid11,
+    title: reqText(200),
+    maintenanceType: z.enum(["PREVENTIVE", "CORRECTIVE", "ROUTINE", "PREDICTIVE"], { errorMap: () => ({ message: "Selecione o tipo de manutenção." }) }),
+    frequencyUnit: z.enum(["DAYS", "WEEKS", "MONTHS", "YEARS", "ONCE"], { errorMap: () => ({ message: "Selecione a periodicidade." }) }),
+    frequencyValue: z.union([z.number(), z.string()]).nullish().transform((v) => (v === null || v === undefined || v === "" ? null : Number(v))),
+    periodicityBasis: reqText(1000),
+    firstDueDate: isoDate,
+    procedure: reqText(8000),
+    verification: reqText(4000),
+    responsibleId: uuid,
+    referenceNotes: optText(4000),
+    documentIds: z.array(uuid).max(50).default([]),
+    normSectionIds: z.array(uuid).max(50).default([]),
+    materials: optText(4000),
+    equipment: optText(4000),
+    labor: optText(4000),
+    estimatedCost: money,
+    costBasis: optText(1000),
+  })
+  .superRefine((v, c) => {
+    if (v.target === "SYSTEM" && !v.systemId) c.addIssue({ code: "custom", path: ["systemId"], message: "Selecione o sistema." });
+    if (v.target === "COMPONENT" && !v.componentId) c.addIssue({ code: "custom", path: ["componentId"], message: "Selecione o componente." });
+    if (v.frequencyUnit !== "ONCE" && (!v.frequencyValue || !Number.isInteger(v.frequencyValue) || v.frequencyValue < 1 || v.frequencyValue > 1000))
+      c.addIssue({ code: "custom", path: ["frequencyValue"], message: "Informe o intervalo (número inteiro de 1 a 1000)." });
+  });
+export const maintenanceExecutionSchema = z.object({
+  dueDate: isoDate,
+  executedOn: isoDate,
+  executedBy: reqText(200),
+  notes: optText(4000),
+  actualCost: money,
+});
+export const maintenanceRevisionSchema = z.object({
+  source: z.enum(["INITIAL", "INSPECTION", "INTERVENTION", "PERIODIC_REVIEW", "OTHER"], { errorMap: () => ({ message: "Selecione a origem da revisão." }) }),
+  campaignId: optUuid11,
+  interventionId: optUuid11,
+  reason: reqText(2000),
+});
+export const calendarQuery = z.object({
+  from: isoDate.optional().catch(undefined),
+  to: isoDate.optional().catch(undefined),
+  state: z.enum(["PLANNED", "PENDING", "OVERDUE", "DONE"]).optional().catch(undefined),
+});

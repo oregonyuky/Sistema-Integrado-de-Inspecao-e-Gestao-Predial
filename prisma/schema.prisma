@@ -247,6 +247,14 @@ model Organization {
   reports         Report[]
   reportRevisions ReportRevision[]
 
+  maintenancePlans             MaintenancePlan[]
+  maintenanceActivities        MaintenanceActivity[]
+  maintenanceActivityDocuments MaintenanceActivityDocument[]
+  maintenanceActivityNorms     MaintenanceActivityNorm[]
+  maintenanceExecutions        MaintenanceExecution[]
+  maintenanceEvidences         MaintenanceEvidence[]
+  maintenancePlanRevisions     MaintenancePlanRevision[]
+
   @@map("organizations")
 }
 
@@ -358,6 +366,8 @@ model Project {
   actionPlans ActionPlan[]
 
   reports Report[]
+
+  maintenancePlans MaintenancePlan[]
 
   @@unique([organizationId, code])
   @@index([organizationId, clientId])
@@ -531,6 +541,8 @@ model ProjectResponsible {
 
   actions ActionItem[]
 
+  maintenanceActivities MaintenanceActivity[]
+
   @@index([organizationId, name])
   @@index([organizationId, status])
   @@map("project_responsibles")
@@ -691,6 +703,8 @@ model CatalogItem {
 
   campaignScopes CampaignScopeSystem[]
 
+  maintenanceActivities MaintenanceActivity[]
+
   @@unique([organizationId, code])
   @@index([organizationId, kind])
   @@index([parentId])
@@ -734,6 +748,8 @@ model Component {
   anamnesisEntries  AnamnesisEntry[]
 
   inspectionRecords InspectionRecord[]
+
+  maintenanceActivities MaintenanceActivity[]
 
   @@unique([projectId, tag])
   @@index([organizationId, projectId, status])
@@ -821,6 +837,8 @@ model NormSection {
   nonConformities DocumentNonConformity[]
 
   priorityCriteria PriorityCriterion[]
+
+  maintenanceActivities MaintenanceActivityNorm[]
 
   @@unique([editionId, ref])
   @@map("norm_sections")
@@ -998,6 +1016,8 @@ model Intervention {
   location     Location?               @relation(fields: [locationId], references: [id], onDelete: Restrict)
   areas        InterventionArea[]
   components   InterventionComponent[]
+
+  maintenancePlanRevisions MaintenancePlanRevision[]
 
   @@index([organizationId, projectId])
   @@index([projectId, status])
@@ -1358,6 +1378,8 @@ model Document {
   investigations  OccurrenceInvestigation[]
   nonConformities DocumentNonConformity[]
 
+  maintenanceActivities MaintenanceActivityDocument[]
+
   @@index([projectId, status])
   @@index([projectId, expiryDate])
   @@map("documents")
@@ -1653,6 +1675,8 @@ model InspectionCampaign {
   actionReinspections ActionReinspection[]
 
   reports Report[]
+
+  maintenancePlanRevisions MaintenancePlanRevision[]
 
   @@unique([projectId, code])
   @@index([organizationId, projectId])
@@ -2759,4 +2783,205 @@ model ReportRevision {
 
   @@unique([reportId, revision])
   @@map("report_revisions")
+}
+
+// ═════════════ MOD-09 — Plano de manutenção (RF-103 a RF-114) ═════════════
+
+enum MaintenanceType {
+  PREVENTIVE
+  CORRECTIVE
+  ROUTINE
+  PREDICTIVE
+
+  @@map("maintenance_type")
+}
+
+enum FrequencyUnit {
+  DAYS
+  WEEKS
+  MONTHS
+  YEARS
+  ONCE
+
+  @@map("frequency_unit")
+}
+
+enum PlanRevisionSource {
+  INITIAL
+  INSPECTION
+  INTERVENTION
+  PERIODIC_REVIEW
+  OTHER
+
+  @@map("plan_revision_source")
+}
+
+/// Plano de manutenção do empreendimento (PMP-000001).
+model MaintenancePlan {
+  id             String       @id @default(uuid()) @db.Uuid
+  seq            Int          @unique @default(autoincrement())
+  publicCode     String       @unique @default("") @map("public_code")
+  organizationId String       @map("organization_id") @db.Uuid
+  projectId      String       @map("project_id") @db.Uuid
+  title          String
+  description    String?
+  startDate      DateTime     @map("start_date") @db.Date
+  horizonMonths  Int          @default(12) @map("horizon_months")
+  status         RecordStatus @default(ACTIVE)
+  createdById    String       @map("created_by_id") @db.Uuid
+  updatedById    String       @map("updated_by_id") @db.Uuid
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization              @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  project      Project                   @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  activities   MaintenanceActivity[]
+  revisions    MaintenancePlanRevision[]
+
+  @@index([projectId])
+  @@map("maintenance_plans")
+}
+
+/// RF-103 a RF-110: atividade de manutenção de um sistema ou de um componente.
+model MaintenanceActivity {
+  id               String          @id @default(uuid()) @db.Uuid
+  seq              Int             @unique @default(autoincrement())
+  publicCode       String          @unique @default("") @map("public_code") // MNT-000001
+  organizationId   String          @map("organization_id") @db.Uuid
+  planId           String          @map("plan_id") @db.Uuid
+  systemId         String?         @map("system_id") @db.Uuid
+  componentId      String?         @map("component_id") @db.Uuid
+  title            String
+  maintenanceType  MaintenanceType @map("maintenance_type")
+  frequencyValue   Int?            @map("frequency_value")
+  frequencyUnit    FrequencyUnit   @map("frequency_unit")
+  periodicityBasis String          @map("periodicity_basis")
+  firstDueDate     DateTime        @map("first_due_date") @db.Date
+  procedure        String
+  verification     String
+  responsibleId    String          @map("responsible_id") @db.Uuid
+  referenceNotes   String?         @map("reference_notes")
+  materials        String?
+  equipment        String?
+  labor            String?
+  estimatedCost    Decimal?        @map("estimated_cost") @db.Decimal(14, 2)
+  costBasis        String?         @map("cost_basis")
+  status           RecordStatus    @default(ACTIVE)
+  createdById      String          @map("created_by_id") @db.Uuid
+  updatedById      String          @map("updated_by_id") @db.Uuid
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization                  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  plan         MaintenancePlan               @relation(fields: [planId], references: [id], onDelete: Restrict)
+  system       CatalogItem?                  @relation(fields: [systemId], references: [id], onDelete: Restrict)
+  component    Component?                    @relation(fields: [componentId], references: [id], onDelete: Restrict)
+  responsible  ProjectResponsible            @relation(fields: [responsibleId], references: [id], onDelete: Restrict)
+  documents    MaintenanceActivityDocument[]
+  norms        MaintenanceActivityNorm[]
+  executions   MaintenanceExecution[]
+
+  @@index([planId])
+  @@map("maintenance_activities")
+}
+
+/// RF-108: manuais, projetos e outros documentos do empreendimento usados na atividade.
+model MaintenanceActivityDocument {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  activityId     String   @map("activity_id") @db.Uuid
+  documentId     String   @map("document_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  activity     MaintenanceActivity @relation(fields: [activityId], references: [id], onDelete: Restrict)
+  document     Document            @relation(fields: [documentId], references: [id], onDelete: Restrict)
+
+  @@unique([activityId, documentId])
+  @@map("maintenance_activity_documents")
+}
+
+/// RF-108: seções de normas da biblioteca usadas na atividade.
+model MaintenanceActivityNorm {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  activityId     String   @map("activity_id") @db.Uuid
+  normSectionId  String   @map("norm_section_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  activity     MaintenanceActivity @relation(fields: [activityId], references: [id], onDelete: Restrict)
+  normSection  NormSection         @relation(fields: [normSectionId], references: [id], onDelete: Restrict)
+
+  @@unique([activityId, normSectionId])
+  @@map("maintenance_activity_norms")
+}
+
+/// RF-112/113: execução de uma ocorrência do calendário (data prevista).
+model MaintenanceExecution {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  activityId     String       @map("activity_id") @db.Uuid
+  dueDate        DateTime     @map("due_date") @db.Date
+  executedOn     DateTime     @map("executed_on") @db.Date
+  executedBy     String       @map("executed_by")
+  notes          String?
+  actualCost     Decimal?     @map("actual_cost") @db.Decimal(14, 2)
+  status         RecordStatus @default(ACTIVE)
+  voidReason     String?      @map("void_reason")
+  createdById    String       @map("created_by_id") @db.Uuid
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  activity     MaintenanceActivity   @relation(fields: [activityId], references: [id], onDelete: Restrict)
+  evidences    MaintenanceEvidence[]
+
+  @@index([activityId, dueDate])
+  @@map("maintenance_executions")
+}
+
+/// RF-112: comprovação da execução.
+model MaintenanceEvidence {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  executionId    String   @map("execution_id") @db.Uuid
+  description    String
+  fileName       String?  @map("file_name")
+  mimeType       String?  @map("mime_type")
+  sizeBytes      Int?     @map("size_bytes")
+  sha256         String?  @db.VarChar(64)
+  storageKey     String?  @unique @map("storage_key")
+  createdById    String   @map("created_by_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  execution    MaintenanceExecution @relation(fields: [executionId], references: [id], onDelete: Restrict)
+
+  @@index([executionId])
+  @@map("maintenance_evidences")
+}
+
+/// RF-114: versão publicada do plano (cópia congelada das atividades), com o motivo e a origem da revisão.
+model MaintenancePlanRevision {
+  id             String             @id @default(uuid()) @db.Uuid
+  organizationId String             @map("organization_id") @db.Uuid
+  planId         String             @map("plan_id") @db.Uuid
+  version        Int
+  source         PlanRevisionSource
+  campaignId     String?            @map("campaign_id") @db.Uuid
+  interventionId String?            @map("intervention_id") @db.Uuid
+  reason         String
+  snapshot       Json
+  snapshotSha256 String             @map("snapshot_sha256") @db.VarChar(64)
+  createdById    String             @map("created_by_id") @db.Uuid
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  plan         MaintenancePlan     @relation(fields: [planId], references: [id], onDelete: Restrict)
+  campaign     InspectionCampaign? @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  intervention Intervention?       @relation(fields: [interventionId], references: [id], onDelete: Restrict)
+
+  @@unique([planId, version])
+  @@map("maintenance_plan_revisions")
 }

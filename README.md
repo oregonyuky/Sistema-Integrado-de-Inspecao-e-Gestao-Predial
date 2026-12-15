@@ -20,7 +20,7 @@ npm test                        # exige TEST_DATABASE_URL apontando para um banc
 ```
 Anexos são gravados em `STORAGE_DIR` (fora de `public/`) e só são servidos por `/api/attachments/:id`, autenticado.
 
-> 📖 Guia completo de todas as telas (RF01, MOD-02, melhorias, MOD-03 a MOD-08 e MOD-11): **[README-TELAS.md](README-TELAS.md)**
+> 📖 Guia completo de todas as telas (RF01, MOD-02, melhorias, MOD-03 a MOD-09 e MOD-11): **[README-TELAS.md](README-TELAS.md)**
 
 ## Telas do sistema e como funcionam
 
@@ -748,4 +748,78 @@ Sem erros de página. Telas sem rolagem horizontal a 390 px.
 - **Modelo:** as seções têm conteúdo e ordem fixos. Não há editor livre de layout nem logotipo da empresa.
 - **Assinatura:** a emissão registra quem emitiu e quando, mas **não é uma assinatura digital ICP-Brasil**. O PDF não sai assinado.
 - **Revisões emitidas antes de uma correção:** o PDF e o DOCX são gerados de novo a partir do conteúdo congelado. Melhorias no desenho do arquivo valem também para revisões antigas, mas o texto delas não muda. Por isso o exemplo mostra "construtora.." com ponto duplo: a revisão foi emitida antes de essa pontuação ser corrigida.
+
+---
+
+# MOD-09 — Plano de manutenção predial
+
+Telas explicadas em [README-TELAS.md](README-TELAS.md#parte-10--plano-de-manutenção-mod-09). Para atualizar um clone existente:
+```bash
+git pull && npm install && npx prisma generate
+npm run db:migrate        # 2 migrações novas: 20270120000000_maintenance_plan e 20270120000100_maintenance_plan_integrity
+npm run build && npm start
+```
+
+## Situação dos requisitos
+| RF | Requisito | Situação |
+|---|---|---|
+| RF-103 | Atividades por sistema ou componente | Implementado (MNT-000001). Exatamente um dos dois, também no banco. O sistema precisa estar selecionado no empreendimento |
+| RF-104 | Periodicidade conforme referências | Implementado. A cada N dias, semanas, meses ou anos, ou uma vez só. A **referência que justifica a periodicidade é obrigatória**. **O sistema não sugere periodicidades por conta própria**: o profissional informa |
+| RF-105 | Tipo de manutenção | Implementado (preventiva, corretiva, rotineira e preditiva) |
+| RF-106 | Procedimento e verificação | Implementado (os dois obrigatórios) |
+| RF-107 | Equipe ou empresa responsável | Implementado (cadastro de Responsáveis, precisa estar ativo) |
+| RF-108 | Normas, manuais e projetos | Implementado (documentos do empreendimento, seções da biblioteca de normas e texto livre) |
+| RF-109 | Materiais, equipamentos e mão de obra | Implementado (texto) |
+| RF-110 | Custo estimado | Implementado (por execução, com base do custo). O calendário soma o custo do período e o custo realizado |
+| RF-111 | Calendário pela periodicidade | Implementado (calculado no período do plano; meses curtos usam o último dia) |
+| RF-112 | Evidências de execução | Implementado (execução ligada a uma data prevista, com comprovações e arquivo. A execução pode ser anulada com motivo, nunca apagada) |
+| RF-113 | Previstas, realizadas, atrasadas e pendentes | Implementado. **Pendente** = vence nos próximos 30 dias; **atrasada** = venceu sem execução |
+| RF-114 | Revisão conforme inspeções e intervenções, com versões | Implementado: a versão publicada é uma cópia congelada (JSON e SHA-256) com origem (inspeção com campanha, intervenção, periódica…) e motivo. Versões não mudam no banco. O sistema avisa quando há alterações não publicadas |
+
+## Regras garantidas também no banco de dados
+- Códigos PMP e MNT imutáveis.
+- A atividade aponta para exatamente um alvo: um sistema (que precisa ser do tipo sistema no catálogo) ou um componente do mesmo empreendimento.
+- A periodicidade precisa ser coerente: "uma vez só" sem intervalo; os outros tipos com intervalo de 1 a 1000.
+- Referência da periodicidade, procedimento e verificação são obrigatórios. Custos não podem ser negativos.
+- Uma única execução ativa por data prevista. Uma execução anulada exige motivo, e os dados da execução não mudam.
+- Comprovações e versões publicadas só podem ser acrescentadas.
+- Documentos e campanhas ligados precisam ser do mesmo empreendimento.
+- Nada disso pode ser apagado.
+
+## Tabelas e API
+7 tabelas novas: `maintenance_plans`, `maintenance_activities`, `maintenance_activity_documents`, `maintenance_activity_norms`, `maintenance_executions`, `maintenance_evidences` e `maintenance_plan_revisions`. 16 rotas novas:
+- `/api/projects/:id/maintenance-plans`;
+- `/api/maintenance-plans/:id` (+ `options`, `activities`, `calendar?state=&from=&to=`, `revisions`, `deactivate`, `reactivate`);
+- `/api/maintenance-activities/:id` (+ `executions`, `deactivate`, `reactivate`);
+- `/api/maintenance-executions/:id/void` e `/evidences`;
+- `/api/maintenance-evidences/:id`;
+- `/api/maintenance-plan-revisions/:id`.
+
+## Testes executados
+`npm test`: **260 testes passando**, dos quais 6 são do MOD-09. Eles cobrem:
+- cálculo de datas (fim do mês, semanas, ano bissexto, situação de cada data);
+- atividade com todos os campos e recusas por falta de referência, intervalo, verificação ou sistema;
+- alvo e periodicidade conferidos no banco;
+- calendário com atrasadas, pendentes e previstas, filtro e resumo;
+- execução fora da série ou com data futura recusada, execução repetida recusada, comprovação com arquivo, anulação com motivo e imutabilidade;
+- versões 1, 2 (após inspeção) e 3 (após intervenção), com o conteúdo da v1 preservado e o histórico de valores;
+- isolamento entre organizações.
+
+`tsc` e `next build` passaram sem erros. As 22 migrações foram aplicadas em um banco novo, com o seed rodado duas vezes.
+
+**Teste no navegador:**
+1. Criei o plano e duas atividades (quadro elétrico mensal e reservatórios a cada 6 meses).
+2. Conferi o calendário com atrasadas e pendentes.
+3. Registrei uma execução com custo e anexei a foto do checklist.
+4. Publiquei a v1.
+5. Mudei a periodicidade para quinzenal e publiquei a v2 "após inspeção" (CAMP-002).
+6. Abri a v1, que continua mensal.
+
+Sem erros de página e sem rolagem horizontal a 390 px.
+
+## Limitações do MOD-09
+- O sistema **não traz uma tabela de periodicidades da NBR 5674 ou dos fabricantes**: o profissional informa a periodicidade e a referência.
+- Uma revisão não altera as datas já executadas. Se a nova periodicidade não passar por uma data executada, essa execução continua no histórico, mas deixa de aparecer no calendário.
+- Não há envio de lembretes por e-mail.
+- Não há exportação do calendário (a exportação de dados entra no MOD-15).
 
