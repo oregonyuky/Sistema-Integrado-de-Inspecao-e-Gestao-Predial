@@ -1080,3 +1080,14 @@ model ComponentPhoto {
   @@index([componentId])
   @@map("component_photos")
 }
+
+/// Arquivos guardados no próprio PostgreSQL (STORAGE_DRIVER=database), para hospedagens sem disco
+/// permanente, como o plano gratuito do Render. Com o driver padrão (disco), esta tabela fica vazia.
+model StoredFile {
+  key       String   @id
+  data      Bytes
+  sizeBytes Int      @map("size_bytes")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("stored_files")
+}

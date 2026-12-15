@@ -4,12 +4,17 @@ import crypto from "node:crypto";
 import { AppError } from "./errors";
 
 /**
- * Armazenamento local de anexos, FORA de /public. O acesso só ocorre pela API
- * autenticada, que confere organização e vínculo com o histórico.
- * Para produção multi-instância, troque este módulo por um provedor de objetos
- * (S3/GCS) mantendo a mesma interface.
+ * Armazenamento de anexos e fotos, FORA de /public. O acesso só ocorre pela API
+ * autenticada, que confere organização e vínculo.
+ *
+ * STORAGE_DRIVER:
+ *  - "disk" (padrão): arquivos em STORAGE_DIR (precisa de disco permanente);
+ *  - "database": arquivos na tabela stored_files do PostgreSQL, para hospedagens
+ *    sem disco permanente (ex.: plano gratuito do Render). Ocupa espaço do banco.
  */
 const root = () => path.resolve(process.env.STORAGE_DIR || "./storage");
+const useDatabase = () => (process.env.STORAGE_DRIVER || "disk").toLowerCase() === "database";
+const dbClient = async () => (await import("./db")).db;
 
 export const MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024;
 
@@ -45,17 +50,27 @@ export function safeFileName(name: string) {
 
 export async function saveFile(orgId: string, historyId: string, data: Buffer) {
   const key = `${orgId}/${historyId}/${crypto.randomUUID()}`;
+  if (useDatabase()) {
+    await (await dbClient()).storedFile.create({ data: { key, data: new Uint8Array(data), sizeBytes: data.length } });
+    return key;
+  }
   const full = resolveKey(key);
   await fs.mkdir(path.dirname(full), { recursive: true });
   await fs.writeFile(full, data, { mode: 0o600 });
   return key;
 }
 
-export async function readFile(key: string) {
+export async function readFile(key: string): Promise<Buffer> {
+  if (useDatabase()) {
+    const row = await (await dbClient()).storedFile.findUnique({ where: { key } });
+    if (row) return Buffer.from(row.data);
+    // arquivo gravado antes da troca para o banco: tenta o disco
+  }
   return fs.readFile(resolveKey(key));
 }
 
 export async function removeFile(key: string) {
+  if (useDatabase()) await (await dbClient()).storedFile.deleteMany({ where: { key } });
   await fs.rm(resolveKey(key), { force: true });
 }
 
