@@ -1,0 +1,54 @@
+# SIIGP — Blueprint do Render (branch "Render").
+# Cria: 1 serviço web Node (Next.js) + 1 disco permanente para anexos e fotos + 1 PostgreSQL.
+# Passo a passo: docs/DEPLOY-RENDER.md
+#
+# Planos: o disco permanente e o comando de pré-deploy só existem em planos PAGOS.
+# Sem disco, os anexos e as fotos se perdem a cada reinício (ver a variante gratuita no guia).
+
+services:
+  - type: web
+    name: siigp
+    runtime: node
+    plan: starter            # pago; necessário para o disco permanente
+    region: virginia         # troque se preferir outra região (a mesma do banco)
+    branch: Render
+    buildCommand: npm ci && npm run build
+    # Antes de cada versão entrar no ar: aplica as migrações e garante o administrador inicial
+    # (o seed não altera um administrador que já existe).
+    preDeployCommand: npm run db:migrate && npm run db:seed
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeployTrigger: commit
+    disk:
+      name: siigp-arquivos
+      mountPath: /var/data
+      sizeGB: 5
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: siigp-db
+          property: connectionString
+      - key: SESSION_SECRET
+        generateValue: true  # o Render gera um segredo aleatório
+      - key: STORAGE_DIR
+        value: /var/data/storage
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: SEED_ORG_NAME
+        sync: false          # o painel do Render pede o valor na criação
+      - key: SEED_ADMIN_NAME
+        sync: false
+      - key: SEED_ADMIN_EMAIL
+        sync: false
+      - key: SEED_ADMIN_PASSWORD
+        sync: false          # mínimo de 12 caracteres
+
+databases:
+  - name: siigp-db
+    plan: basic-256mb        # pago; o plano "free" expira após 30 dias
+    region: virginia
+    databaseName: siigp
+    user: siigp
+    postgresMajorVersion: "16"

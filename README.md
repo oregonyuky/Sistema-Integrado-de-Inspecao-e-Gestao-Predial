@@ -20,6 +20,8 @@ npm test                        # exige TEST_DATABASE_URL apontando para um banc
 ```
 Anexos são gravados em `STORAGE_DIR` (fora de `public/`) e só são servidos por `/api/attachments/:id`, autenticado.
 
+> 🚀 **Publicar no Render:** esta branch (`Render`) traz o [`render.yaml`](render.yaml) e o passo a passo em [docs/DEPLOY-RENDER.md](docs/DEPLOY-RENDER.md).
+
 > 📖 Guia completo de todas as telas (RF01, MOD-02 e melhorias): **[README-TELAS.md](README-TELAS.md)**
 
 ## Telas do sistema e como funcionam
