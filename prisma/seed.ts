@@ -16,6 +16,7 @@ import { addAnalysis, applyDefaultChecklist, createDocument, listDocumentTypes, 
 import { createAnamnesis } from "../src/server/services/anamnesis";
 import { createEvaluation } from "../src/server/services/evaluations";
 import { todayISO } from "../src/lib/dates";
+import { createInstrument } from "../src/server/services/campaigns";
 
 const slug = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
 
@@ -45,6 +46,7 @@ async function main() {
   if (existing) {
     console.log("Dados de demonstração já existem.");
     await demoMod03(ctx, existing.id);
+    await demoMod04(ctx);
     return;
   }
   const client = await createClient(ctx, { personType: "LEGAL_ENTITY", name: "Construtora Atenas Ltda", tradeName: "Atenas", document: "11222333000181", email: "contato@atenas.example", city: "São Paulo", state: "SP" });
@@ -82,6 +84,7 @@ async function main() {
   await createHistory(ctx, project.id, { category: "CONSTRUCTION", title: "Habite-se emitido", occurredOn: "2008-11-20", description: "Conclusão da obra e entrega das unidades." });
   await createHistory(ctx, project.id, { category: "RENOVATION", title: "Pintura das fachadas", occurredOn: "2019-05-10" });
   await demoMod03(ctx, project.id);
+  await demoMod04(ctx);
   console.log("Dados de demonstração criados (organização:", org.name + ").");
 }
 
@@ -140,3 +143,11 @@ main()
     process.exitCode = 1;
   })
   .finally(() => db.$disconnect());
+
+/** MOD-04: instrumentos de exemplo (a campanha é criada pela tela, para gerar o roteiro com o catálogo atual). */
+async function demoMod04(ctx: Ctx) {
+  if (await db.instrument.count({ where: { organizationId: ctx.organizationId } })) return;
+  await createInstrument(ctx, { code: "TERM-01", name: "Termômetro infravermelho (demonstração)", manufacturer: "Exemplo", serialNumber: "DEMO-001", calibratedOn: "2026-03-01", calibrationDueOn: "2027-03-01" });
+  await createInstrument(ctx, { code: "UMID-01", name: "Medidor de umidade de contato (demonstração)", serialNumber: "DEMO-002" });
+  console.log("Instrumentos de demonstração do MOD-04 criados.");
+}

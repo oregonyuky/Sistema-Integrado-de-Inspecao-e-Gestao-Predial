@@ -206,6 +206,23 @@ model Organization {
   evaluationDocs          EvaluationDocument[]
   evaluationAnamnesis     EvaluationAnamnesis[]
 
+  campaigns            InspectionCampaign[]
+  campaignMembers      CampaignMember[]
+  campaignScopeAreas   CampaignScopeArea[]
+  campaignScopeSystems CampaignScopeSystem[]
+  inspectionRecords    InspectionRecord[]
+  criterionAnswers     CriterionAnswer[]
+  fieldOccurrences     FieldOccurrence[]
+  instruments          Instrument[]
+  fieldMeasurements    FieldMeasurement[]
+  fieldPhotos          FieldPhoto[]
+  photoAnnotations     PhotoAnnotation[]
+  fieldAudios          FieldAudio[]
+  environmentReadings  EnvironmentReading[]
+  accessLimitations    AccessLimitation[]
+  syncOperations       SyncOperation[]
+  syncConflicts        SyncConflict[]
+
   @@map("organizations")
 }
 
@@ -223,6 +240,8 @@ model User {
   updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  campaignMemberships CampaignMember[]
 
   @@index([organizationId])
   @@map("users")
@@ -286,23 +305,25 @@ model Project {
   createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  organization    Organization                   @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  client          Client                         @relation(fields: [clientId], references: [id], onDelete: Restrict)
-  characteristics ProjectCharacteristics?
-  buildings       Building[]
-  locations       Location[]
-  privateUnits    PrivateUnit[]
-  assignments     ProjectResponsibleAssignment[]
-  history         ProjectHistory[]
-  components      Component[]
-  projectSystems  ProjectSystem[]
-  interventions     Intervention[]
-  integratedSystems IntegratedSystem[]
-  locationSystems   LocationSystem[]
+  organization         Organization                   @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  client               Client                         @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  characteristics      ProjectCharacteristics?
+  buildings            Building[]
+  locations            Location[]
+  privateUnits         PrivateUnit[]
+  assignments          ProjectResponsibleAssignment[]
+  history              ProjectHistory[]
+  components           Component[]
+  projectSystems       ProjectSystem[]
+  interventions        Intervention[]
+  integratedSystems    IntegratedSystem[]
+  locationSystems      LocationSystem[]
   documentRequirements DocumentRequirement[]
   documents            Document[]
   anamnesisEntries     AnamnesisEntry[]
   evaluations          TechnicalEvaluation[]
+
+  campaigns InspectionCampaign[]
 
   @@unique([organizationId, code])
   @@index([organizationId, clientId])
@@ -363,6 +384,9 @@ model Building {
   project      Project      @relation(fields: [projectId], references: [id], onDelete: Restrict)
   locations    Location[]
 
+  campaignScopes    CampaignScopeArea[]
+  accessLimitations AccessLimitation[]
+
   @@unique([projectId, code])
   @@index([organizationId, projectId])
   @@index([projectId, status])
@@ -397,17 +421,20 @@ model Location {
   createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  project      Project      @relation(fields: [projectId], references: [id], onDelete: Restrict)
-  building     Building?    @relation(fields: [buildingId], references: [id], onDelete: Restrict)
-  parent       Location?    @relation("LocationTree", fields: [parentLocationId], references: [id], onDelete: Restrict)
-  children     Location[]   @relation("LocationTree")
-  privateUnit  PrivateUnit?
-  components   Component[]
-  customTypeId String?      @map("custom_type_id") @db.Uuid
-  customType   OptionItem?  @relation(fields: [customTypeId], references: [id], onDelete: Restrict)
-  systems      LocationSystem[]
+  organization  Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  project       Project          @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  building      Building?        @relation(fields: [buildingId], references: [id], onDelete: Restrict)
+  parent        Location?        @relation("LocationTree", fields: [parentLocationId], references: [id], onDelete: Restrict)
+  children      Location[]       @relation("LocationTree")
+  privateUnit   PrivateUnit?
+  components    Component[]
+  customTypeId  String?          @map("custom_type_id") @db.Uuid
+  customType    OptionItem?      @relation(fields: [customTypeId], references: [id], onDelete: Restrict)
+  systems       LocationSystem[]
   interventions Intervention[]
+
+  campaignScopes    CampaignScopeArea[]
+  accessLimitations AccessLimitation[]
 
   @@unique([projectId, codeScopeId, code])
   @@index([organizationId, projectId])
@@ -462,8 +489,8 @@ model ProjectResponsible {
   createdAt                DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  organization Organization                   @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  assignments  ProjectResponsibleAssignment[]
+  organization     Organization                   @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  assignments      ProjectResponsibleAssignment[]
   anamnesisEntries AnamnesisEntry[]
 
   @@index([organizationId, name])
@@ -611,18 +638,20 @@ model CatalogItem {
   createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  organization Organization             @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  parent       CatalogItem?             @relation("CatalogTree", fields: [parentId], references: [id], onDelete: Restrict)
-  children     CatalogItem[]            @relation("CatalogTree")
-  components   Component[]
-  systemUses   ProjectSystem[]
-  normLinks    CatalogItemNormSection[]
-  criteria     InspectionCriterion[]
+  organization      Organization             @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  parent            CatalogItem?             @relation("CatalogTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children          CatalogItem[]            @relation("CatalogTree")
+  components        Component[]
+  systemUses        ProjectSystem[]
+  normLinks         CatalogItemNormSection[]
+  criteria          InspectionCriterion[]
   integratedSystems IntegratedSystem[]
   locationSystems   LocationSystem[]
   typeFields        CatalogTypeField[]
   documentLinks     DocumentLink[]
   anamnesisEntries  AnamnesisEntry[]
+
+  campaignScopes CampaignScopeSystem[]
 
   @@unique([organizationId, code])
   @@index([organizationId, kind])
@@ -652,19 +681,21 @@ model Component {
   createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  project      Project      @relation(fields: [projectId], references: [id], onDelete: Restrict)
-  type         CatalogItem  @relation(fields: [typeId], references: [id], onDelete: Restrict)
-  location     Location?    @relation(fields: [locationId], references: [id], onDelete: Restrict)
-  locationSystemId String?         @map("location_system_id") @db.Uuid
-  locationSystem   LocationSystem? @relation(fields: [locationSystemId], references: [id], onDelete: Restrict)
-  params           Json            @default("{}")
-  ownCriteria      ComponentCriterion[]
-  exclusions       ComponentCriterionExclusion[]
-  photos           ComponentPhoto[]
+  organization      Organization                  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  project           Project                       @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  type              CatalogItem                   @relation(fields: [typeId], references: [id], onDelete: Restrict)
+  location          Location?                     @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  locationSystemId  String?                       @map("location_system_id") @db.Uuid
+  locationSystem    LocationSystem?               @relation(fields: [locationSystemId], references: [id], onDelete: Restrict)
+  params            Json                          @default("{}")
+  ownCriteria       ComponentCriterion[]
+  exclusions        ComponentCriterionExclusion[]
+  photos            ComponentPhoto[]
   interventionLinks InterventionComponent[]
   documentLinks     DocumentLink[]
   anamnesisEntries  AnamnesisEntry[]
+
+  inspectionRecords InspectionRecord[]
 
   @@unique([projectId, tag])
   @@index([organizationId, projectId, status])
@@ -787,9 +818,11 @@ model InspectionCriterion {
   createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  type         CatalogItem  @relation(fields: [typeId], references: [id], onDelete: Restrict)
+  organization Organization                  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  type         CatalogItem                   @relation(fields: [typeId], references: [id], onDelete: Restrict)
   exclusions   ComponentCriterionExclusion[]
+
+  answers CriterionAnswer[]
 
   @@unique([typeId, code])
   @@map("inspection_criteria")
@@ -809,6 +842,8 @@ model Manifestation {
 
   organization Organization                  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   classLinks   ManifestationClassification[]
+
+  occurrences FieldOccurrence[]
 
   @@unique([organizationId, code])
   @@map("manifestations")
@@ -1058,6 +1093,8 @@ model ComponentCriterion {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   component    Component    @relation(fields: [componentId], references: [id], onDelete: Restrict)
 
+  answers CriterionAnswer[]
+
   @@unique([componentId, code])
   @@map("component_criteria")
 }
@@ -1258,10 +1295,10 @@ model Document {
   createdAt            DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt            DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  organization Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  project      Project               @relation(fields: [projectId], references: [id], onDelete: Restrict)
-  requirement  DocumentRequirement?  @relation(fields: [requirementId], references: [id], onDelete: Restrict)
-  documentType DocumentType          @relation(fields: [documentTypeId], references: [id], onDelete: Restrict)
+  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  project      Project              @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  requirement  DocumentRequirement? @relation(fields: [requirementId], references: [id], onDelete: Restrict)
+  documentType DocumentType         @relation(fields: [documentTypeId], references: [id], onDelete: Restrict)
   versions     DocumentVersion[]
   links        DocumentLink[]
   analyses     DocumentAnalysis[]
@@ -1317,20 +1354,20 @@ model DocumentLink {
 
 /// RF-027: resultado da análise documental e ressalvas.
 model DocumentAnalysis {
-  id               String         @id @default(uuid()) @db.Uuid
-  organizationId   String         @map("organization_id") @db.Uuid
-  documentId       String         @map("document_id") @db.Uuid
-  versionId        String?        @map("version_id") @db.Uuid
-  result           AnalysisResult
-  summary          String
-  reservations     String?
-  analyzedOn       DateTime       @map("analyzed_on") @db.Date
-  analystName      String?        @map("analyst_name")
-  createdByUserId  String?        @map("created_by_user_id") @db.Uuid
-  status           RecordStatus   @default(ACTIVE)
-  voidReason       String?        @map("void_reason")
-  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id              String         @id @default(uuid()) @db.Uuid
+  organizationId  String         @map("organization_id") @db.Uuid
+  documentId      String         @map("document_id") @db.Uuid
+  versionId       String?        @map("version_id") @db.Uuid
+  result          AnalysisResult
+  summary         String
+  reservations    String?
+  analyzedOn      DateTime       @map("analyzed_on") @db.Date
+  analystName     String?        @map("analyst_name")
+  createdByUserId String?        @map("created_by_user_id") @db.Uuid
+  status          RecordStatus   @default(ACTIVE)
+  voidReason      String?        @map("void_reason")
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   document     Document         @relation(fields: [documentId], references: [id], onDelete: Restrict)
@@ -1361,11 +1398,11 @@ model AnamnesisEntry {
   createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  project      Project             @relation(fields: [projectId], references: [id], onDelete: Restrict)
-  responsible  ProjectResponsible? @relation(fields: [responsibleId], references: [id], onDelete: Restrict)
-  system       CatalogItem?        @relation(fields: [systemId], references: [id], onDelete: Restrict)
-  component    Component?          @relation(fields: [componentId], references: [id], onDelete: Restrict)
+  organization Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  project      Project               @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  responsible  ProjectResponsible?   @relation(fields: [responsibleId], references: [id], onDelete: Restrict)
+  system       CatalogItem?          @relation(fields: [systemId], references: [id], onDelete: Restrict)
+  component    Component?            @relation(fields: [componentId], references: [id], onDelete: Restrict)
   evaluations  EvaluationAnamnesis[]
 
   @@index([projectId, category])
@@ -1374,25 +1411,25 @@ model AnamnesisEntry {
 
 /// RF-170 (manutenção) e RF-171 (uso): avaliação fundamentada com limitações, conclusão e recomendações.
 model TechnicalEvaluation {
-  id                String           @id @default(uuid()) @db.Uuid
-  organizationId    String           @map("organization_id") @db.Uuid
-  projectId         String           @map("project_id") @db.Uuid
+  id                String            @id @default(uuid()) @db.Uuid
+  organizationId    String            @map("organization_id") @db.Uuid
+  projectId         String            @map("project_id") @db.Uuid
   kind              EvaluationKind
   title             String
-  campaignRef       String?          @map("campaign_ref")
-  evaluatedOn       DateTime         @map("evaluated_on") @db.Date
+  campaignRef       String?           @map("campaign_ref")
+  evaluatedOn       DateTime          @map("evaluated_on") @db.Date
   rating            EvaluationRating?
   basis             String?
   occupation        String?
-  unavailableInfo   String?          @map("unavailable_info")
+  unavailableInfo   String?           @map("unavailable_info")
   limitations       String?
   conclusion        String?
-  evaluationStatus  EvaluationStatus @default(DRAFT) @map("evaluation_status")
-  finalizedAt       DateTime?        @map("finalized_at") @db.Timestamptz(6)
-  finalizedByUserId String?          @map("finalized_by_user_id") @db.Uuid
-  status            RecordStatus     @default(ACTIVE)
-  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt         DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  evaluationStatus  EvaluationStatus  @default(DRAFT) @map("evaluation_status")
+  finalizedAt       DateTime?         @map("finalized_at") @db.Timestamptz(6)
+  finalizedByUserId String?           @map("finalized_by_user_id") @db.Uuid
+  status            RecordStatus      @default(ACTIVE)
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   organization    Organization               @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   project         Project                    @relation(fields: [projectId], references: [id], onDelete: Restrict)
@@ -1447,4 +1484,501 @@ model EvaluationAnamnesis {
 
   @@unique([evaluationId, entryId])
   @@map("evaluation_anamnesis")
+}
+
+// ═══════════════ MOD-04: Aplicativo de inspeção em campo (RF-032 a RF-053) ═══════════════
+
+enum CampaignStatus {
+  PLANNED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+
+  @@map("campaign_status")
+}
+
+enum CampaignRole {
+  LEAD
+  INSPECTOR
+  ASSISTANT
+
+  @@map("campaign_role")
+}
+
+/// Cobertura da vistoria do componente (RF-046/RF-051), separada da condição observada (RF-036).
+enum CoverageStatus {
+  PENDING
+  COMPLETE
+  PARTIAL
+  INACCESSIBLE
+  NOT_APPLICABLE
+
+  @@map("coverage_status")
+}
+
+/// Condição observada (RF-036). Nula enquanto não registrada.
+enum ConditionRating {
+  GOOD
+  FAIR
+  POOR
+  CRITICAL
+
+  @@map("condition_rating")
+}
+
+enum TranscriptStatus {
+  NONE
+  DRAFT
+  REVIEWED
+
+  @@map("transcript_status")
+}
+
+enum WeatherKind {
+  CLEAR
+  CLOUDY
+  RAIN
+  AFTER_RAIN
+  WINDY
+  OTHER
+
+  @@map("weather_kind")
+}
+
+enum SyncResult {
+  APPLIED
+  CONFLICT
+  REJECTED
+
+  @@map("sync_result")
+}
+
+enum ConflictStatus {
+  OPEN
+  KEPT_SERVER
+  APPLIED_CLIENT
+
+  @@map("conflict_status")
+}
+
+/// RF-032 – campanha (ordem de inspeção) com escopo, datas e equipe.
+model InspectionCampaign {
+  id               String         @id @default(uuid()) @db.Uuid
+  organizationId   String         @map("organization_id") @db.Uuid
+  projectId        String         @map("project_id") @db.Uuid
+  code             String
+  title            String
+  scopeDescription String         @map("scope_description")
+  plannedStart     DateTime       @map("planned_start") @db.Date
+  plannedEnd       DateTime       @map("planned_end") @db.Date
+  campaignStatus   CampaignStatus @default(PLANNED) @map("campaign_status")
+  startedAt        DateTime?      @map("started_at") @db.Timestamptz(6)
+  finishedAt       DateTime?      @map("finished_at") @db.Timestamptz(6)
+  cancelReason     String?        @map("cancel_reason")
+  notes            String?
+  routeGeneratedAt DateTime?      @map("route_generated_at") @db.Timestamptz(6)
+  createdById      String         @map("created_by_id") @db.Uuid
+  updatedById      String         @map("updated_by_id") @db.Uuid
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  project      Project               @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  members      CampaignMember[]
+  scopeAreas   CampaignScopeArea[]
+  scopeSystems CampaignScopeSystem[]
+  records      InspectionRecord[]
+  environment  EnvironmentReading[]
+  limitations  AccessLimitation[]
+  syncOps      SyncOperation[]
+  conflicts    SyncConflict[]
+
+  @@unique([projectId, code])
+  @@index([organizationId, projectId])
+  @@map("inspection_campaigns")
+}
+
+model CampaignMember {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  campaignId     String       @map("campaign_id") @db.Uuid
+  userId         String       @map("user_id") @db.Uuid
+  role           CampaignRole @default(INSPECTOR)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  campaign     InspectionCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  user         User               @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([campaignId, userId])
+  @@map("campaign_members")
+}
+
+/// Área do escopo: uma edificação (NH01) ou um local de primeiro nível/pavimento/ambiente. Sem áreas = empreendimento inteiro.
+model CampaignScopeArea {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  campaignId     String   @map("campaign_id") @db.Uuid
+  buildingId     String?  @map("building_id") @db.Uuid
+  locationId     String?  @map("location_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  campaign     InspectionCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  building     Building?          @relation(fields: [buildingId], references: [id], onDelete: Restrict)
+  location     Location?          @relation(fields: [locationId], references: [id], onDelete: Restrict)
+
+  @@index([campaignId])
+  @@map("campaign_scope_areas")
+}
+
+model CampaignScopeSystem {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  campaignId     String   @map("campaign_id") @db.Uuid
+  systemId       String   @map("system_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  campaign     InspectionCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  system       CatalogItem        @relation(fields: [systemId], references: [id], onDelete: Restrict)
+
+  @@unique([campaignId, systemId])
+  @@map("campaign_scope_systems")
+}
+
+/// RF-033/RF-035 – item do roteiro = registro de inspeção do componente na campanha.
+model InspectionRecord {
+  id                    String           @id @default(uuid()) @db.Uuid
+  organizationId        String           @map("organization_id") @db.Uuid
+  campaignId            String           @map("campaign_id") @db.Uuid
+  componentId           String           @map("component_id") @db.Uuid
+  sequence              Int
+  inScope               Boolean          @default(true) @map("in_scope")
+  coverage              CoverageStatus   @default(PENDING)
+  coverageJustification String?          @map("coverage_justification")
+  evaluatedParts        String?          @map("evaluated_parts")
+  coverageLimitations   String?          @map("coverage_limitations")
+  accessLimitationId    String?          @map("access_limitation_id") @db.Uuid
+  condition             ConditionRating?
+  conditionNotes        String?          @map("condition_notes")
+  version               Int              @default(1)
+  createdById           String           @map("created_by_id") @db.Uuid
+  updatedById           String           @map("updated_by_id") @db.Uuid
+  deviceUpdatedAt       DateTime?        @map("device_updated_at") @db.Timestamptz(6)
+  createdAt             DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization     Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  campaign         InspectionCampaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  component        Component          @relation(fields: [componentId], references: [id], onDelete: Restrict)
+  accessLimitation AccessLimitation?  @relation(fields: [accessLimitationId], references: [id], onDelete: SetNull)
+  answers          CriterionAnswer[]
+  occurrences      FieldOccurrence[]
+  measurements     FieldMeasurement[]
+  photos           FieldPhoto[]
+  audios           FieldAudio[]
+
+  @@unique([campaignId, componentId])
+  @@index([organizationId, campaignId])
+  @@map("inspection_records")
+}
+
+/// RF-035/RF-047 – resposta a um critério (do tipo ou próprio do componente).
+model CriterionAnswer {
+  id              String    @id @default(uuid()) @db.Uuid
+  organizationId  String    @map("organization_id") @db.Uuid
+  recordId        String    @map("record_id") @db.Uuid
+  criterionId     String?   @map("criterion_id") @db.Uuid
+  ownCriterionId  String?   @map("own_criterion_id") @db.Uuid
+  criterionCode   String    @map("criterion_code")
+  criterionLabel  String    @map("criterion_label")
+  value           Json?
+  notApplicable   Boolean   @default(false) @map("not_applicable")
+  naJustification String?   @map("na_justification")
+  notes           String?
+  version         Int       @default(1)
+  createdById     String    @map("created_by_id") @db.Uuid
+  updatedById     String    @map("updated_by_id") @db.Uuid
+  deviceUpdatedAt DateTime? @map("device_updated_at") @db.Timestamptz(6)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  record       InspectionRecord     @relation(fields: [recordId], references: [id], onDelete: Restrict)
+  criterion    InspectionCriterion? @relation(fields: [criterionId], references: [id], onDelete: Restrict)
+  ownCriterion ComponentCriterion?  @relation(fields: [ownCriterionId], references: [id], onDelete: Restrict)
+
+  @@unique([recordId, criterionId])
+  @@unique([recordId, ownCriterionId])
+  @@map("criterion_answers")
+}
+
+/// RF-037/RF-040 – ocorrências do componente inspecionado (várias por registro).
+model FieldOccurrence {
+  id              String       @id @db.Uuid
+  organizationId  String       @map("organization_id") @db.Uuid
+  recordId        String       @map("record_id") @db.Uuid
+  manifestationId String?      @map("manifestation_id") @db.Uuid
+  title           String
+  description     String?
+  locationDetail  String?      @map("location_detail")
+  latitude        Decimal?     @db.Decimal(10, 7)
+  longitude       Decimal?     @db.Decimal(10, 7)
+  gpsAccuracyM    Decimal?     @map("gps_accuracy_m") @db.Decimal(10, 2)
+  status          RecordStatus @default(ACTIVE)
+  version         Int          @default(1)
+  createdById     String       @map("created_by_id") @db.Uuid
+  updatedById     String       @map("updated_by_id") @db.Uuid
+  deviceCreatedAt DateTime?    @map("device_created_at") @db.Timestamptz(6)
+  deviceUpdatedAt DateTime?    @map("device_updated_at") @db.Timestamptz(6)
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization  Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  record        InspectionRecord   @relation(fields: [recordId], references: [id], onDelete: Restrict)
+  manifestation Manifestation?     @relation(fields: [manifestationId], references: [id], onDelete: Restrict)
+  measurements  FieldMeasurement[]
+  photos        FieldPhoto[]
+  audios        FieldAudio[]
+
+  @@index([recordId])
+  @@map("field_occurrences")
+}
+
+/// RF-043 – instrumentos de medição da organização.
+model Instrument {
+  id               String       @id @default(uuid()) @db.Uuid
+  organizationId   String       @map("organization_id") @db.Uuid
+  code             String
+  name             String
+  manufacturer     String?
+  model            String?
+  serialNumber     String?      @map("serial_number")
+  calibratedOn     DateTime?    @map("calibrated_on") @db.Date
+  calibrationDueOn DateTime?    @map("calibration_due_on") @db.Date
+  certificateRef   String?      @map("certificate_ref")
+  notes            String?
+  status           RecordStatus @default(ACTIVE)
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  measurements FieldMeasurement[]
+
+  @@unique([organizationId, code])
+  @@map("instruments")
+}
+
+/// RF-042 – medida com valor, unidade, método, localização e instrumento.
+model FieldMeasurement {
+  id              String       @id @db.Uuid
+  organizationId  String       @map("organization_id") @db.Uuid
+  recordId        String       @map("record_id") @db.Uuid
+  occurrenceId    String?      @map("occurrence_id") @db.Uuid
+  quantity        String
+  value           Decimal      @db.Decimal(18, 6)
+  unit            String
+  method          String
+  locationDetail  String       @map("location_detail")
+  instrumentId    String?      @map("instrument_id") @db.Uuid
+  measuredAt      DateTime     @map("measured_at") @db.Timestamptz(6)
+  notes           String?
+  latitude        Decimal?     @db.Decimal(10, 7)
+  longitude       Decimal?     @db.Decimal(10, 7)
+  gpsAccuracyM    Decimal?     @map("gps_accuracy_m") @db.Decimal(10, 2)
+  status          RecordStatus @default(ACTIVE)
+  version         Int          @default(1)
+  createdById     String       @map("created_by_id") @db.Uuid
+  updatedById     String       @map("updated_by_id") @db.Uuid
+  deviceCreatedAt DateTime?    @map("device_created_at") @db.Timestamptz(6)
+  deviceUpdatedAt DateTime?    @map("device_updated_at") @db.Timestamptz(6)
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  record       InspectionRecord @relation(fields: [recordId], references: [id], onDelete: Restrict)
+  occurrence   FieldOccurrence? @relation(fields: [occurrenceId], references: [id], onDelete: Restrict)
+  instrument   Instrument?      @relation(fields: [instrumentId], references: [id], onDelete: Restrict)
+
+  @@index([recordId])
+  @@map("field_measurements")
+}
+
+/// RF-038 – foto de campo. O arquivo original nunca é alterado.
+model FieldPhoto {
+  id              String       @id @db.Uuid
+  organizationId  String       @map("organization_id") @db.Uuid
+  recordId        String       @map("record_id") @db.Uuid
+  occurrenceId    String?      @map("occurrence_id") @db.Uuid
+  fileName        String       @map("file_name")
+  mimeType        String       @map("mime_type")
+  sizeBytes       Int          @map("size_bytes")
+  sha256          String       @db.VarChar(64)
+  storageKey      String       @unique @map("storage_key")
+  caption         String?
+  latitude        Decimal?     @db.Decimal(10, 7)
+  longitude       Decimal?     @db.Decimal(10, 7)
+  gpsAccuracyM    Decimal?     @map("gps_accuracy_m") @db.Decimal(10, 2)
+  status          RecordStatus @default(ACTIVE)
+  createdById     String       @map("created_by_id") @db.Uuid
+  deviceCreatedAt DateTime?    @map("device_created_at") @db.Timestamptz(6)
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  record       InspectionRecord  @relation(fields: [recordId], references: [id], onDelete: Restrict)
+  occurrence   FieldOccurrence?  @relation(fields: [occurrenceId], references: [id], onDelete: Restrict)
+  annotations  PhotoAnnotation[]
+
+  @@index([recordId])
+  @@map("field_photos")
+}
+
+/// RF-039 – marcações sobre a foto: guardadas à parte (desenho + imagem gerada), sem tocar no original.
+model PhotoAnnotation {
+  id              String       @id @db.Uuid
+  organizationId  String       @map("organization_id") @db.Uuid
+  photoId         String       @map("photo_id") @db.Uuid
+  shapes          Json
+  mimeType        String       @map("mime_type")
+  sizeBytes       Int          @map("size_bytes")
+  sha256          String       @db.VarChar(64)
+  storageKey      String       @unique @map("storage_key")
+  status          RecordStatus @default(ACTIVE)
+  createdById     String       @map("created_by_id") @db.Uuid
+  deviceCreatedAt DateTime?    @map("device_created_at") @db.Timestamptz(6)
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  photo        FieldPhoto   @relation(fields: [photoId], references: [id], onDelete: Restrict)
+
+  @@index([photoId])
+  @@map("photo_annotations")
+}
+
+/// RF-041 – observação gravada em áudio, com transcrição digitada e revisável.
+model FieldAudio {
+  id                     String           @id @db.Uuid
+  organizationId         String           @map("organization_id") @db.Uuid
+  recordId               String           @map("record_id") @db.Uuid
+  occurrenceId           String?          @map("occurrence_id") @db.Uuid
+  fileName               String           @map("file_name")
+  mimeType               String           @map("mime_type")
+  sizeBytes              Int              @map("size_bytes")
+  sha256                 String           @db.VarChar(64)
+  storageKey             String           @unique @map("storage_key")
+  durationSec            Decimal?         @map("duration_sec") @db.Decimal(8, 1)
+  transcript             String?
+  transcriptStatus       TranscriptStatus @default(NONE) @map("transcript_status")
+  transcriptReviewedById String?          @map("transcript_reviewed_by_id") @db.Uuid
+  transcriptReviewedAt   DateTime?        @map("transcript_reviewed_at") @db.Timestamptz(6)
+  status                 RecordStatus     @default(ACTIVE)
+  version                Int              @default(1)
+  createdById            String           @map("created_by_id") @db.Uuid
+  updatedById            String           @map("updated_by_id") @db.Uuid
+  deviceCreatedAt        DateTime?        @map("device_created_at") @db.Timestamptz(6)
+  createdAt              DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  record       InspectionRecord @relation(fields: [recordId], references: [id], onDelete: Restrict)
+  occurrence   FieldOccurrence? @relation(fields: [occurrenceId], references: [id], onDelete: Restrict)
+
+  @@index([recordId])
+  @@map("field_audios")
+}
+
+/// RF-044 – condições ambientais durante a vistoria.
+model EnvironmentReading {
+  id              String       @id @db.Uuid
+  organizationId  String       @map("organization_id") @db.Uuid
+  campaignId      String       @map("campaign_id") @db.Uuid
+  observedAt      DateTime     @map("observed_at") @db.Timestamptz(6)
+  weather         WeatherKind
+  temperatureC    Decimal?     @map("temperature_c") @db.Decimal(5, 1)
+  humidityPct     Decimal?     @map("humidity_pct") @db.Decimal(5, 1)
+  recentRain      Boolean?     @map("recent_rain")
+  notes           String?
+  status          RecordStatus @default(ACTIVE)
+  version         Int          @default(1)
+  createdById     String       @map("created_by_id") @db.Uuid
+  updatedById     String       @map("updated_by_id") @db.Uuid
+  deviceCreatedAt DateTime?    @map("device_created_at") @db.Timestamptz(6)
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  campaign     InspectionCampaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+
+  @@index([campaignId])
+  @@map("environment_readings")
+}
+
+/// RF-045 – local não acessado, com justificativa obrigatória.
+model AccessLimitation {
+  id              String       @id @db.Uuid
+  organizationId  String       @map("organization_id") @db.Uuid
+  campaignId      String       @map("campaign_id") @db.Uuid
+  buildingId      String?      @map("building_id") @db.Uuid
+  locationId      String?      @map("location_id") @db.Uuid
+  justification   String
+  status          RecordStatus @default(ACTIVE)
+  createdById     String       @map("created_by_id") @db.Uuid
+  updatedById     String       @map("updated_by_id") @db.Uuid
+  deviceCreatedAt DateTime?    @map("device_created_at") @db.Timestamptz(6)
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  campaign     InspectionCampaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  building     Building?          @relation(fields: [buildingId], references: [id], onDelete: Restrict)
+  location     Location?          @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  records      InspectionRecord[]
+
+  @@index([campaignId])
+  @@map("access_limitations")
+}
+
+/// RF-050 – operações recebidas do aparelho (idempotência: o mesmo opId nunca é aplicado duas vezes).
+model SyncOperation {
+  id             String     @id @default(uuid()) @db.Uuid
+  organizationId String     @map("organization_id") @db.Uuid
+  campaignId     String     @map("campaign_id") @db.Uuid
+  opId           String     @unique @map("op_id") @db.Uuid
+  userId         String     @map("user_id") @db.Uuid
+  kind           String
+  entityId       String?    @map("entity_id") @db.Uuid
+  result         SyncResult
+  message        String?
+  deviceAt       DateTime?  @map("device_at") @db.Timestamptz(6)
+  receivedAt     DateTime   @default(now()) @map("received_at") @db.Timestamptz(6)
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  campaign     InspectionCampaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+
+  @@index([campaignId, receivedAt])
+  @@map("sync_operations")
+}
+
+/// RF-050 – conflito: o campo mudou no servidor e no aparelho desde a última cópia.
+model SyncConflict {
+  id             String         @id @default(uuid()) @db.Uuid
+  organizationId String         @map("organization_id") @db.Uuid
+  campaignId     String         @map("campaign_id") @db.Uuid
+  opId           String         @map("op_id") @db.Uuid
+  entityType     String         @map("entity_type")
+  entityId       String         @map("entity_id") @db.Uuid
+  fields         Json
+  submittedById  String         @map("submitted_by_id") @db.Uuid
+  status         ConflictStatus @default(OPEN)
+  resolvedById   String?        @map("resolved_by_id") @db.Uuid
+  resolvedAt     DateTime?      @map("resolved_at") @db.Timestamptz(6)
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  campaign     InspectionCampaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+
+  @@index([campaignId, status])
+  @@map("sync_conflicts")
 }

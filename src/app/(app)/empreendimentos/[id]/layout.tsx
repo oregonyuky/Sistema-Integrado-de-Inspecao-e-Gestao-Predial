@@ -18,7 +18,7 @@ export default function ProjectLayout({ children, params }: { children: React.Re
       </>
     );
   }
-  const tabs = [[base, "Visão geral"], [`${base}/estrutura`, "Estrutura física"], [`${base}/sistemas`, "Sistemas"], [`${base}/componentes`, "Componentes"], [`${base}/intervencoes`, "Intervenções"], [`${base}/documentos`, "Documentos"], [`${base}/anamnese`, "Anamnese"], [`${base}/avaliacoes`, "Avaliações"], [`${base}/responsaveis`, "Responsáveis"], [`${base}/historico`, "Histórico"]];
+  const tabs = [[base, "Visão geral"], [`${base}/estrutura`, "Estrutura física"], [`${base}/sistemas`, "Sistemas"], [`${base}/componentes`, "Componentes"], [`${base}/intervencoes`, "Intervenções"], [`${base}/documentos`, "Documentos"], [`${base}/anamnese`, "Anamnese"], [`${base}/avaliacoes`, "Avaliações"], [`${base}/campanhas`, "Campanhas"], [`${base}/responsaveis`, "Responsáveis"], [`${base}/historico`, "Histórico"]];
   return (
     <>
       <nav className="crumbs" aria-label="Você está em"><Link href="/empreendimentos">Empreendimentos</Link> / <span>{data?.name ?? "…"}</span></nav>

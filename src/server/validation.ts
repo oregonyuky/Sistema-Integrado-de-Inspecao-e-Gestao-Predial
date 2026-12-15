@@ -25,6 +25,7 @@ import {
   EvaluationKind,
   EvaluationRating,
   RecommendationPriority,
+  CampaignRole,
 } from "@prisma/client";
 import { BR_STATES, isValidCNPJ, isValidCPF, normalizeDocument } from "@/lib/document";
 
@@ -659,3 +660,56 @@ export const evaluationSchema = z.object({
   anamnesisIds: z.array(uuid).max(200).optional().default([]),
 });
 export const evaluationQuery = z.object({ kind: nativeEnum(EvaluationKind, "Tipo inválido.").optional(), status: statusFilter });
+
+// ═════════════ MOD-04: campanhas e instrumentos ═════════════
+
+export const campaignSchema = z
+  .object({
+    title: reqText(200),
+    scopeDescription: reqText(4000),
+    plannedStart: isoDate,
+    plannedEnd: isoDate,
+    notes: optText(4000),
+    members: z
+      .array(z.object({ userId: uuid, role: nativeEnum(CampaignRole, "Selecione a função.") }), { required_error: "Informe a equipe." })
+      .min(1, "Informe pelo menos um responsável.")
+      .max(50),
+    scopeAreas: z.array(z.object({ buildingId: uuid.nullish().transform((v) => v ?? null), locationId: uuid.nullish().transform((v) => v ?? null) })).max(200).default([]),
+    scopeSystemIds: z.array(uuid).min(1, "Selecione pelo menos um sistema.").max(200),
+  })
+  .superRefine((v, c) => {
+    if (v.plannedEnd < v.plannedStart) c.addIssue({ code: "custom", path: ["plannedEnd"], message: "O fim previsto deve ser igual ou posterior ao início." });
+    if (!v.members.some((m) => m.role === "LEAD")) c.addIssue({ code: "custom", path: ["members"], message: "Indique pelo menos um coordenador." });
+    if (new Set(v.members.map((m) => m.userId)).size !== v.members.length) c.addIssue({ code: "custom", path: ["members"], message: "Usuário repetido na equipe." });
+    v.scopeAreas.forEach((a, i) => {
+      if (!a.buildingId === !a.locationId) c.addIssue({ code: "custom", path: ["scopeAreas", i], message: "Cada área do escopo é uma edificação ou um local." });
+    });
+  });
+export const campaignStatusSchema = z.object({
+  action: z.enum(["start", "complete", "cancel", "reopen"], { errorMap: () => ({ message: "Ação inválida." }) }),
+  reason: optText(1000),
+});
+export const recordsQuery = z.object({
+  coverage: z.enum(["PENDING", "COMPLETE", "PARTIAL", "INACCESSIBLE", "NOT_APPLICABLE"]).optional(),
+  q: optText(100),
+  scope: z.enum(["in", "out", "all"]).optional().default("in"),
+});
+export const conflictResolveSchema = z.object({ choice: z.enum(["SERVER", "CLIENT"], { errorMap: () => ({ message: "Escolha qual valor manter." }) }) });
+
+export const instrumentSchema = z
+  .object({
+    code,
+    name: reqText(200),
+    manufacturer: optText(200),
+    model: optText(200),
+    serialNumber: optText(100),
+    calibratedOn: optIsoDate,
+    calibrationDueOn: optIsoDate,
+    certificateRef: optText(200),
+    notes: optText(2000),
+  })
+  .superRefine((v, c) => {
+    if (v.calibratedOn && v.calibrationDueOn && v.calibrationDueOn < v.calibratedOn)
+      c.addIssue({ code: "custom", path: ["calibrationDueOn"], message: "A validade deve ser posterior à calibração." });
+  });
+export const instrumentQuery = z.object({ status: statusFilter, q: optText(100) });

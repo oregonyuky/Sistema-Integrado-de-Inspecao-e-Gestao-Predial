@@ -20,7 +20,7 @@ npm test                        # exige TEST_DATABASE_URL apontando para um banc
 ```
 Anexos são gravados em `STORAGE_DIR` (fora de `public/`) e só são servidos por `/api/attachments/:id`, autenticado.
 
-> 📖 Guia completo de todas as telas (RF01, MOD-02, melhorias e MOD-03): **[README-TELAS.md](README-TELAS.md)**
+> 📖 Guia completo de todas as telas (RF01, MOD-02, melhorias, MOD-03 e MOD-04): **[README-TELAS.md](README-TELAS.md)**
 
 ## Telas do sistema e como funcionam
 
@@ -281,4 +281,115 @@ A interface foi percorrida por um script Playwright não versionado (Chromium, d
 - A anamnese não substitui o Histórico nem as Intervenções do RF01: a aba mostra os dois como "outras fontes", sem copiar os dados.
 - Não há relatório ou laudo impresso das avaliações. Isso fica para o módulo de laudos.
 - Ajuste de layout: a classe `stack` usada como contêiner de várias telas antigas não tinha espaçamento definido. Agora tem 16 px entre blocos, e as regras de "tabela vira cartões" no celular valem só para tabelas. Isso muda levemente o espaçamento de telas do MOD-02 (Componentes, Sistemas, Intervenções, Normas).
+
+---
+
+# MOD-04 — Aplicativo de inspeção em campo
+
+Telas explicadas em [README-TELAS.md](README-TELAS.md#parte-5--aplicativo-de-inspeção-em-campo-mod-04). O "aplicativo" é uma parte do próprio sistema (`/campo`) feita para celular. Ela abre no navegador, pode ser instalada na tela inicial e funciona sem internet. **Não é um app de loja (Android/iOS).**
+
+Para atualizar um clone existente:
+```bash
+git pull && npm install && npx prisma generate
+npm run db:migrate        # aplica 2 migrações novas: 20261220000000_field_inspection e 20261220000100_field_inspection_integrity
+npm run db:seed:demo      # opcional: cria 2 instrumentos de exemplo (a campanha é criada pela tela)
+npm run build && npm start
+```
+
+> ⚠️ **O modo sem internet exige HTTPS** (ou `localhost`). O service worker, o GPS e o microfone só funcionam em conexão segura. Abrindo o servidor pelo IP da rede (`http://192.168.x.x:3000`) o app funciona conectado, mas não guarda as telas para uso offline, não lê o GPS e não grava áudio. No Render a conexão já é HTTPS. O modo offline só funciona no modo de produção (`npm run build && npm start`), não no `npm run dev`.
+
+## Situação dos requisitos
+| RF | Requisito | Situação |
+|---|---|---|
+| RF-032 | Campanha com escopo, datas e responsáveis | Implementado (a equipe é formada pelos usuários do sistema) |
+| RF-033 | Roteiro conforme escopo e sistemas | Implementado (gerar e atualizar sem perder dados) |
+| RF-034 | Navegação bloco › pavimento › ambiente › sistema › componente | Implementado |
+| RF-035 | Checklist individual por componente e campanha | Implementado (critérios do tipo, sem os dispensados, mais os próprios do componente) |
+| RF-036 | Condição separada da cobertura | Implementado |
+| RF-037 | Várias ocorrências por componente | Implementado (teste com duas ocorrências no mesmo registro) |
+| RF-038 | Fotos vinculadas aos registros de campo | Implementado (componente e ocorrência) |
+| RF-039 | Anotações preservando o original | Implementado (o banco impede alterar ou apagar o original) |
+| RF-040 | Georreferenciamento | Implementado em ocorrências, fotos e medidas, só quando o usuário autoriza. Não lê o GPS gravado dentro da foto (EXIF) |
+| RF-041 | Áudio com transcrição revisável | **PARCIAL**: grava o áudio e a transcrição é **digitada** e revisada. **Não há transcrição automática** |
+| RF-042 | Medidas: valor, unidade, método, local | Implementado |
+| RF-043 | Instrumentos | Implementado (cadastro com validade da calibração e alerta de calibração vencida) |
+| RF-044 | Condições ambientais | Implementado (tempo, temperatura, umidade, chuva recente, observações) |
+| RF-045 | Locais não acessados com justificativa | Implementado (justificativa obrigatória e local incluído no resumo) |
+| RF-046 | Inspeção parcial | Implementado (partes avaliadas e limitações obrigatórias) |
+| RF-047 | Não aplicabilidade com justificativa | Implementado (por critério e por componente) |
+| RF-048 | Salvamento automático | Implementado (sem botão de salvar; rascunho incompleto fica no aparelho) |
+| RF-049 | Modo offline | Implementado. Testado: depois de baixar a campanha, em modo avião, registra condição, ocorrência, medida e foto, e os dados continuam lá depois de fechar e reabrir o navegador |
+| RF-050 | Sincronização com confirmação, retomada e conflitos | Implementado: cada operação tem identificador único, reenviar não duplica, o conflito é detectado por campo e resolvido na web ou no app. Um arquivo interrompido no meio é reenviado inteiro |
+| RF-051 | Progresso: pendentes, parciais, não aplicáveis | Implementado (web e app) |
+| RF-052 | Autor de cada registro | Implementado (quem criou e quem alterou por último) |
+| RF-053 | Data e hora de criação e alteração | Implementado (hora do servidor e hora do aparelho quando registrado offline) |
+
+## Regras garantidas também no banco de dados
+- Foto original, anotação e arquivo de áudio não podem ser alterados nem apagados.
+- Registros de campo não são apagados: são desativados ("removidos").
+- Parcial exige partes avaliadas e limitações. Inacessível e não aplicável exigem justificativa. Critério não aplicável exige justificativa. Local não acessado exige justificativa.
+- O critério respondido precisa ser do tipo do componente ou próprio dele.
+- Ocorrência, medida, foto e áudio de um componente só podem se ligar a ocorrências do mesmo componente.
+- Coordenadas precisam ser válidas e vir completas (latitude e longitude juntas).
+- O registro de sincronização não pode ser alterado nem apagado.
+- Autor, campanha e componente de um registro não mudam depois de criados.
+
+## Tabelas e API
+16 tabelas novas: `inspection_campaigns`, `campaign_members`, `campaign_scope_areas`, `campaign_scope_systems`, `inspection_records`, `criterion_answers`, `field_occurrences`, `instruments`, `field_measurements`, `field_photos`, `photo_annotations`, `field_audios`, `environment_readings`, `access_limitations`, `sync_operations` e `sync_conflicts`.
+
+19 rotas novas:
+- `/api/projects/:id/campaigns`;
+- `/api/campaigns/:id` (+ `/status`, `/route-items`, `/records`, `/package`, `/sync`, `/sync-file`, `/conflicts`, `/sync-log`);
+- `/api/sync-conflicts/:id/resolve`;
+- `/api/inspection-records/:id`;
+- `/api/field-files/:tipo/:id` (foto, anotação ou áudio, com sessão);
+- `/api/instruments` (+ `:id`, `deactivate`, `reactivate`);
+- `/api/users`;
+- `/api/my-campaigns`.
+
+Arquivos novos fora da API:
+- `public/sw.js`: guarda as telas do app de campo; nunca guarda dados da API;
+- `public/campo.webmanifest` e os ícones;
+- os dados locais ficam no IndexedDB do navegador (`src/field/`).
+
+## Testes executados
+`npm test`: **212 testes passando** contra PostgreSQL real, dos quais 24 são do MOD-04. Eles cobrem:
+- campanha, roteiro e atualização do escopo;
+- caminho bloco › pavimento › ambiente › sistema;
+- critérios herdados, dispensados e próprios;
+- validação das respostas e não aplicável;
+- cobertura e condição;
+- duas ocorrências no mesmo registro;
+- foto, anotação com o original intacto, áudio e transcrição;
+- medida com instrumento e condições ambientais;
+- local não acessado e o resumo;
+- reenvio sem duplicar, conflito por campo e resolução;
+- autor e horários;
+- permissões (equipe, Leitor, campanha encerrada, outra organização);
+- regras do banco.
+
+`tsc --noEmit` e `next build` passaram sem erros. As 12 migrações foram aplicadas em um banco novo com um usuário sem permissão de criar no banco, e o `db:seed:demo` rodou duas vezes sem duplicar.
+
+**Teste no navegador** (Chromium via Playwright, tela de 390 px, script não versionado):
+1. Criei a campanha pela tela e gerei o roteiro.
+2. Abri o app de campo e esperei "Pronto para abrir sem internet".
+3. Liguei o modo sem rede (`setOffline`) e recarreguei a página.
+4. Registrei cobertura, condição, resposta, ocorrência, medida e foto com anotação.
+5. Fechei a aba e abri outra, ainda sem rede: tudo estava lá.
+6. Religuei a rede: "Tudo enviado". O servidor recebeu 1 ocorrência, 1 medida e 1 foto anotada, e sincronizar de novo não duplicou nada.
+
+Um segundo teste **fechou o navegador inteiro** (perfil persistente), reabriu sem rede, conferiu a condição ambiental registrada offline e a enviou ao reconectar.
+
+As telas web novas não têm rolagem horizontal a 390 px.
+
+## Limitações do MOD-04
+- **Não foi testado em celular de verdade** (Android ou iPhone), só no Chromium emulando celular. No iPhone (Safari) o armazenamento offline tem regras próprias: o Safari pode apagar os dados locais de sites pouco usados. O app pede ao navegador para mantê-los (`storage.persist`), mas isso não é garantido no iOS.
+- A **gravação de áudio** não foi testada no navegador automatizado, que não tem microfone. O envio e a transcrição foram testados no servidor.
+- Não há transcrição automática do áudio (RF-041 parcial).
+- Fotos e áudios de **outras pessoas** só aparecem no app com conexão. Sem conexão aparecem só os dados (legenda, quem registrou). As fotos tiradas no próprio aparelho ficam disponíveis offline.
+- Os arquivos ficam no aparelho até a campanha ser removida dele ("Remover do aparelho").
+- Não existe tela de cadastro de usuários (não faz parte do que foi pedido até agora). A equipe é escolhida entre os usuários que já existem, e hoje o seed cria só o administrador.
+- Na web, os registros de campo são só para consulta. A edição é feita no app de campo, que também funciona no computador.
+- Uma nova anotação substitui a anterior na exibição. A anterior fica guardada no banco.
+- O vínculo "campanha" das avaliações do MOD-03 (RF-170/171) **continua em texto livre**: ainda não foi ligado às campanhas criadas aqui.
 

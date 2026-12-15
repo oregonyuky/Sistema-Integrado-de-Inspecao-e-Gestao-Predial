@@ -1,9 +1,9 @@
 # O que cada tela faz
 
-Guia das telas do SIIGP (RF01, MOD-02 e MOD-03). Todas exigem login. Perfis: **Administrador** (tudo), **Editor** (cadastra e edita; não desativa itens do catálogo) e **Leitor** (somente consulta). Itens nunca são apagados: são **desativados** e continuam consultáveis.
+Guia das telas do SIIGP (RF01, MOD-02, MOD-03 e MOD-04). Todas exigem login. Perfis: **Administrador** (tudo), **Editor** (cadastra e edita; não desativa itens do catálogo) e **Leitor** (somente consulta). Itens nunca são apagados: são **desativados** e continuam consultáveis.
 
-Menu lateral: Empreendimentos · Clientes · Catálogo técnico · Normas · Manifestações · Tipos de documento · Responsáveis.
-Abas do empreendimento: Visão geral · Estrutura física · Sistemas · Componentes · Intervenções · Documentos · Anamnese · Avaliações · Responsáveis · Histórico.
+Menu lateral: Empreendimentos · Clientes · Catálogo técnico · Normas · Manifestações · Tipos de documento · Instrumentos · App de campo · Responsáveis.
+Abas do empreendimento: Visão geral · Estrutura física · Sistemas · Componentes · Intervenções · Documentos · Anamnese · Avaliações · Campanhas · Responsáveis · Histórico.
 
 ---
 
@@ -198,4 +198,72 @@ A avaliação começa como **rascunho**, que pode ser salvo incompleto. **Finali
 ### No celular
 ![Documentos no celular](docs/screenshots/mod03-mobile-documentos.png)
 Documentos, Anamnese e Avaliações foram verificadas a 390 px de largura, sem rolagem horizontal da página.
+
+---
+
+## Parte 5 — Aplicativo de inspeção em campo (MOD-04)
+
+O trabalho tem duas partes:
+- **No sistema (web):** criar a campanha, gerar o roteiro e acompanhar o progresso.
+- **No app de campo (`/campo`):** a equipe registra a vistoria pelo celular. O app abre no navegador, funciona sem internet e envia tudo quando a conexão volta.
+
+### Empreendimento › Campanhas › Nova campanha
+![Nova campanha](docs/screenshots/mod04-campanha-nova.png)
+A campanha é a ordem de inspeção. Ela tem:
+- título e período previsto (início e fim);
+- **escopo** (texto);
+- **áreas**: o empreendimento inteiro, ou edificações e pavimentos marcados;
+- **sistemas**: vêm marcados todos os sistemas selecionados na aba Sistemas;
+- **equipe**: pelo menos um coordenador. Só a equipe registra dados em campo, mas o administrador pode sempre.
+
+O código é gerado automaticamente (CAMP-001, CAMP-002…).
+
+### Detalhe da campanha
+![Campanha](docs/screenshots/mod04-campanha.png)
+- **Gerar roteiro / Atualizar roteiro**: reúne os componentes ativos das áreas e sistemas do escopo, na ordem bloco › pavimento › ambiente › sistema › tipo. Se o escopo ou o cadastro mudar, um aviso mostra quantos itens entrariam e quantos sairiam. Ao atualizar, um item que já tem dados nunca é apagado: ele fica marcado como "fora do escopo".
+- **Progresso**: a barra e os contadores separam vistoriados, parciais, não aplicáveis, inacessíveis e pendentes. Também mostram ocorrências, fotos, medidas, critérios não aplicáveis e a condição observada.
+- **Limitações da vistoria**: locais não acessados (com a justificativa e quantos componentes foram afetados), itens com vistoria parcial (o que foi e o que não foi avaliado), itens inacessíveis e itens não aplicáveis.
+- **Conflitos de sincronização**: mostra o valor do servidor e o enviado pelo aparelho, com os botões "Manter o do servidor" e "Usar o do aparelho".
+- **Condições ambientais** registradas em campo, a **lista de itens do roteiro** (com filtros) e o **registro de sincronização** (cada operação recebida, com o resultado, o usuário e a hora no aparelho).
+- Ações: Iniciar, Concluir, Cancelar (com motivo) e Reabrir (só o administrador). Campanha concluída ou cancelada não aceita mais dados do app.
+
+### Registro de um componente (consulta)
+![Registro](docs/screenshots/mod04-registro.png)
+Mostra a cobertura e a condição, as respostas do checklist, as ocorrências, as fotos (a anotada, com link para o **original intacto**), as medidas com o instrumento e os áudios com a transcrição. Cada item mostra **quem registrou e quando**. Se o registro foi feito sem conexão e a hora do aparelho difere da hora de chegada ao servidor, aparecem as duas. Na web essa tela é só de consulta: os dados são lançados no app de campo, que também funciona no computador.
+
+### Menu › Instrumentos
+Cadastro dos instrumentos de medição: código, nome, fabricante, modelo, número de série, calibração e validade da calibração. Calibração vencida aparece em vermelho aqui e como alerta no app ao escolher o instrumento.
+
+### App de campo › roteiro e navegação
+![Roteiro no celular](docs/screenshots/mod04-campo-roteiro.png)
+- O topo mostra o progresso e a situação do envio: "Tudo enviado", "N a enviar", "Sem conexão · N no aparelho" ou "não aceito(s)".
+- A navegação segue **bloco › pavimento › ambiente › sistema › componente**. Os níveis que não existem são pulados. Cada nível mostra quantos itens estão pendentes.
+- **Buscar** localiza um componente pelo nome, pelo ID ou pela plaqueta.
+- **Local não acessado…** aparece em um bloco, pavimento ou ambiente. A justificativa é obrigatória. Os componentes pendentes daquele local passam a "inacessível", e o local entra no resumo de limitações. "Acesso liberado" desfaz a marcação.
+
+### App de campo › componente
+![Componente registrado sem conexão](docs/screenshots/mod04-campo-componente-offline.png)
+- **Cobertura da vistoria**: pendente, vistoriado, parcial, inacessível ou não aplicável. Parcial exige as partes avaliadas e o que não foi avaliado. Inacessível e não aplicável exigem justificativa.
+- **Condição observada**: bom, regular, ruim ou crítico, com observações. Fica separada da cobertura.
+- **Checklist**: os critérios do tipo do componente, sem os dispensados, mais os critérios próprios do componente. Cada critério pode ser marcado como **não se aplica**, com justificativa obrigatória.
+- **Ocorrências**: várias por componente. Cada uma tem título, manifestação do catálogo, onde fica no componente, descrição e localização GPS opcional.
+- **Fotos**: abrem a câmera do celular e podem ser ligadas a uma ocorrência. Há uma opção para registrar o GPS, que o navegador pede para autorizar.
+- **Medidas**: o que foi medido, valor, unidade, método, onde foi medido, instrumento, ocorrência e data e hora.
+- **Áudio**: grava a observação. A transcrição é **digitada** pelo usuário e depois marcada como revisada. Se o texto mudar depois de revisado, volta a ser rascunho.
+- **Próximo pendente do roteiro** leva ao próximo item ainda não vistoriado.
+- **Tudo é salvo sozinho**, sem botão de salvar. O texto é gravado no aparelho logo depois que a pessoa para de digitar, e o rodapé mostra "Salvo no aparelho às hh:mm". Um registro incompleto (por exemplo, parcial sem a limitação) fica como **rascunho** no aparelho e só é enviado quando estiver completo.
+
+### App de campo › anotação de foto
+![Anotação](docs/screenshots/mod04-campo-anotacao.png)
+As marcações disponíveis são seta, círculo, retângulo, traço livre e texto, em três cores, com a opção de desfazer. Ao salvar, o app gera **outra imagem** e guarda também o desenho. A foto original não é alterada, e a tela da foto alterna entre "Anotada" e "Original".
+
+### App de campo › sem internet e sincronização
+![Sincronização](docs/screenshots/mod04-campo-sincronizacao.png)
+1. Na primeira vez, abra a campanha **conectado**. O app baixa a campanha e guarda as telas no aparelho. A tela de sincronização passa a mostrar "Pronto para abrir sem internet".
+2. Sem internet, tudo continua funcionando: navegação, checklist, ocorrências, medidas, fotos, anotações, áudio, condições ambientais e locais não acessados. Os dados continuam no aparelho mesmo depois de fechar o navegador ou reiniciar o celular.
+3. Quando a conexão volta, o app envia sozinho. O envio também acontece a cada minuto e pelo botão "Sincronizar agora". O envio segue a ordem dos registros e um arquivo por vez. Se cair no meio, recomeça de onde parou. Reenviar nunca duplica.
+4. **Conflito**: se outra pessoa mudou o mesmo campo desde a última cópia, o valor do servidor é mantido e o conflito aparece no app e na web para decisão. Os campos sem conflito são aplicados normalmente.
+5. **Não aceitos**: uma alteração recusada pelo servidor (por exemplo, campanha já concluída) fica listada com o motivo e pode ser descartada.
+
+![Reaberto sem conexão](docs/screenshots/mod04-campo-reaberto-offline.png)
 
