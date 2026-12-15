@@ -387,3 +387,11 @@ ul.tree ul { margin-left: 15px; border-left: 1px solid var(--rule); padding-left
 .recdot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--bad); animation: blink 1s infinite; }
 @keyframes blink { 50% { opacity: .2; } }
 @media (prefers-reduced-motion: reduce) { .recdot { animation: none; } }
+
+/* MOD-13 — portal do cliente */
+.portalbar { background: var(--ink); color: #d7dfe3; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px; flex-wrap: wrap; }
+.portalbar .brand { color: #fff; font-weight: 600; letter-spacing: 0.06em; text-decoration: none; }
+.portalbar .brand span { font-weight: 400; letter-spacing: 0; color: #93a4ad; margin-left: 8px; }
+.portalbar nav { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.portalbar .navlink { color: #cfd9de; text-decoration: none; }
+.portalbar .btn { background: transparent; color: #d7dfe3; border-color: rgba(255,255,255,0.25); }

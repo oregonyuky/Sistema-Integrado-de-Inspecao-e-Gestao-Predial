@@ -1018,3 +1018,46 @@ Também foi corrigido o menu lateral, que ficou longo depois do MOD-14: agora el
 - A natureza da ocorrência é o **tipo de irregularidade** cadastrado. Ocorrências sem tipo aparecem como "não classificada".
 - Os gráficos são barras simples em HTML (sem biblioteca de gráficos).
 
+---
+
+# MOD-13 — Portal do cliente
+
+Telas em [README-TELAS.md](README-TELAS.md#parte-14--portal-do-cliente-mod-13). Há **2 migrações novas** (`20270205000000_client_portal` e `..._integrity`). Para atualizar:
+```bash
+git pull && npm install && npx prisma generate && npm run db:migrate && npm run build && npm start
+```
+
+## Situação dos requisitos
+| RF | Requisito | Situação |
+|---|---|---|
+| RF-137 | Cliente vê só os empreendimentos autorizados | Implementado: o portal e a API `/api/portal/*` usam o escopo do usuário (MOD-14). Empreendimento fora do escopo dá 404. As rotas internas (`/api/projects/...`) respondem 403 ao cliente |
+| RF-138 | Painel com dados publicados | Implementado: aba Resumo |
+| RF-139 | Ocorrência em rascunho não aparece; aparece após publicação autorizada | Implementado: só ocorrências com publicação **aprovada**. Ao retirar a publicação, ela some de novo |
+| RF-140 | Prioridades e classificação | Implementado: prioridade validada, natureza, riscos e diagnóstico aprovado |
+| RF-141 | Localização | Implementado: bloco, pavimento, ambiente, componente e sistema |
+| RF-142 | Fotos liberadas | Implementado: a foto precisa estar publicada e a ocorrência também |
+| RF-143 | Ações publicadas | Implementado: aba Plano de ação e na ocorrência |
+| RF-144 | Prazos e atrasos | Implementado: prazo, dias de atraso e próximos prazos |
+| RF-145 | Laudos publicados | Implementado: só revisões emitidas e publicadas; rascunho não pode ser publicado (422). Download PDF e DOCX |
+| RF-146 | Histórico de inspeções anteriores | Implementado: lista de inspeções com o número de ocorrências publicadas e filtro por inspeção |
+| RF-147 | Notificações ao cliente | Implementado **dentro do sistema** (aviso no portal): publicação aprovada, triagem e respostas. Não há e-mail |
+| RF-148 | Solicitações para triagem, sem validação automática | Implementado: solicitação SOL-nnnnnn com foto ou PDF; triagem só pela equipe, com resposta obrigatória; o banco impede criar já triada e alterar depois da triagem |
+| RF-149 | Comentários | Implementado: no empreendimento, na ocorrência e na ação publicadas e em cada solicitação. Mensagens não podem ser editadas nem apagadas |
+| RF-150 | Exportação de relatório gerencial | Implementado: PDF e DOCX gerados na hora só com dados publicados |
+
+## Regras garantidas também no banco de dados
+- Solicitação nasce como "recebida" e sem ocorrência ligada; depois da triagem não muda mais e não pode ser apagada.
+- "Ligada" exige ocorrência do mesmo empreendimento; qualquer decisão exige resposta e quem fez a triagem.
+- Comentários são só de inclusão (não há edição nem exclusão).
+
+## Testes executados
+`npm test`: **283 testes passando**, dos quais 6 são do MOD-13. Eles conferem: escopo do cliente e 403 na API interna; ocorrência em rascunho oculta até a aprovação e oculta de novo ao retirar a publicação (com a foto); aviso ao cliente; fotos; ação atrasada; laudo em rascunho não publicável e laudo publicado em PDF; painel e histórico; relatório gerencial PDF e DOCX; solicitação, triagem (incluindo os bloqueios do banco e a ligação oculta enquanto a ocorrência não é publicada) e comentários.
+
+`tsc` e `next build` passaram. As migrações e o seed foram aplicados num banco vazio (o seed rodou duas vezes sem duplicar). No navegador: a equipe pediu a publicação de foto, ação e laudo do ATENAS e o revisor aprovou; o cliente de demonstração entrou no portal, viu as abas, comentou na ocorrência, baixou o laudo e o relatório gerencial em PDF e enviou uma solicitação com foto; o administrador fez a triagem e respondeu; o cliente recebeu os avisos. Pela API, o cliente recebeu 403 na rota interna e 404 numa ocorrência não publicada. A 390 px não houve rolagem horizontal e não houve erros de página.
+
+## Limitações do MOD-13
+- Avisos só dentro do sistema; não há envio de e-mail nem push.
+- O cliente só comenta em empreendimento, ocorrência, ação publicada e solicitação (não em laudos ou fotos).
+- A solicitação aceita um arquivo (foto ou PDF). Ela não cria a ocorrência sozinha: a equipe registra no app de campo.
+- O relatório gerencial é gerado na hora e não fica guardado (o controle de versões de relatórios entra no MOD-15).
+

@@ -359,6 +359,12 @@ export async function decidePublication(ctx: Ctx, id: string, decision: "approve
     await tx.publication.update({ where: { id }, data: { state: decision === "approve" ? "PUBLISHED" : "REJECTED", decidedById: ctx.userId, decidedAt: new Date(), decisionNote: v.note } });
     await audit(tx, ctx, "publication", id, decision === "approve" ? "PUBLISH" : "REJECT", { note: v.note, selfApproved: p.requestedById === ctx.userId });
     await notify(tx, ctx.organizationId, [p.requestedById].filter((x) => x !== ctx.userId), { kind: "PUBLICATION", title: decision === "approve" ? "Publicação aprovada" : "Publicação recusada", body: v.note, link: "/publicacoes" });
+    // RF-147: alerta autorizado aos clientes do empreendimento quando algo novo é publicado.
+    if (decision === "approve") {
+      const clients = (await tx.user.findMany({ where: { organizationId: ctx.organizationId, profile: "CLIENT", status: "ACTIVE", projectAccess: { some: { projectId: p.projectId } } }, select: { id: true } })).map((u) => u.id);
+      const what = { OCCURRENCE: "Nova ocorrência publicada", PHOTO: "Nova foto publicada", ACTION: "Ação publicada no plano", REPORT_REVISION: "Laudo publicado" }[p.entityType];
+      await notify(tx, ctx.organizationId, clients, { kind: "PORTAL_UPDATE", title: what, link: `/portal/${p.projectId}` });
+    }
     return { id };
   });
 }

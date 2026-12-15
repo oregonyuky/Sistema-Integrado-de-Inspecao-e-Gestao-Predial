@@ -8,6 +8,7 @@ import { fdt } from "@/components/field-ui";
 import { fdate } from "@/components/doc-ui";
 import { OccurrenceActions } from "@/components/action-ui";
 import { PublicationControl } from "@/components/PublicationControl";
+import { CommentsPanel } from "@/components/CommentsPanel";
 import { HistoryPanel, PriorityBadge, PrioritySection, RecommendationsSection, ScenarioList, type Assessment, type Prio } from "@/components/PriorityPanels";
 import { ErrorBox, Loading, opts, useAction, useCan, useConfirm, useFetch, useSession } from "@/ui/kit";
 import { distributionLabels, intensityLabels, transcriptLabels } from "@/lib/field";
@@ -229,7 +230,8 @@ export default function OccurrencePage({ params }: { params: Promise<{ oid: stri
             <a href={p.annotationUrl ?? p.url} target="_blank" rel="noreferrer"><img src={p.annotationUrl ?? p.url} alt={p.caption ?? "Foto"} loading="lazy" /></a>
             <figcaption>{p.caption ?? <span className="muted">Sem legenda</span>}<div className="who">{p.by} · {fdt(p.at)}</div>
               {p.linked ? <><span className="badge badge-ok">Evidência</span> {w && <button className="linkbtn" disabled={busy} onClick={() => link("photo", p.id, false)}>desvincular</button>}</>
-                : p.otherOccurrence ? <span className="sub muted">de outra ocorrência</span> : w && <button className="btn btn-sm" disabled={busy} onClick={() => link("photo", p.id, true)}>Usar como evidência</button>}</figcaption>
+                : p.otherOccurrence ? <span className="sub muted">de outra ocorrência</span> : w && <button className="btn btn-sm" disabled={busy} onClick={() => link("photo", p.id, true)}>Usar como evidência</button>}
+              {p.linked && <div style={{ marginTop: 4 }}><PublicationControl type="PHOTO" id={p.id} compact /></div>}</figcaption>
           </figure>))}</div>}
         <h3 style={{ marginTop: 14 }}>Medidas</h3>
         {!data.evidence.measurements.length ? <p className="muted">Nenhuma medida do componente nesta campanha.</p> : <ul className="rowlist">{data.evidence.measurements.map((m) => (
@@ -297,6 +299,7 @@ export default function OccurrencePage({ params }: { params: Promise<{ oid: stri
 
       <RecommendationsSection occurrenceId={oid} items={data.recommendations} writable={w} reload={reload} />
       <OccurrenceActions projectId={project.id} occurrenceId={oid} />
+      <CommentsPanel type="OCCURRENCE" id={oid} title="Comentários do portal do cliente" canPost={w} />
       <HistoryPanel occurrenceId={oid} />
 
       {modal && <FormModal title={modal.title} fields={modal.fields} state={modal.state} okMsg={modal.ok} wide

@@ -38,11 +38,18 @@ function pngOk(b: Buffer) {
   try { zlib.inflateSync(Buffer.concat(idat)); return idat.length > 0; } catch { return false; }
 }
 
-const pdfFooter = (c: ReportContent) => `${c.meta.reportCode} — Revisão ${c.meta.revision}${c.meta.draft ? " — MINUTA" : ""}`;
+/** Opções de um documento genérico feito de blocos (laudo, relatórios gerenciais). */
+export type DocOptions = { title: string; author: string; subject: string; footer: string; draft: boolean; coverHeading: string };
+const reportOptions = (c: ReportContent): DocOptions => ({
+  title: `${c.meta.reportCode} — ${c.meta.title}`, author: c.responsibility.name ?? "SIIGP", subject: "Laudo de inspeção predial",
+  footer: `${c.meta.reportCode} — Revisão ${c.meta.revision}${c.meta.draft ? " — MINUTA" : ""}`, draft: c.meta.draft, coverHeading: "LAUDO DE INSPEÇÃO PREDIAL",
+});
 
-export async function renderPdf(c: ReportContent): Promise<Buffer> {
-  const blocks = toBlocks(c);
-  const doc = new PDFDocument({ size: "A4", margins: { top: 60, bottom: 64, left: 56, right: 56 }, bufferPages: true, info: { Title: winAnsi(`${c.meta.reportCode} — ${c.meta.title}`), Author: winAnsi(c.responsibility.name ?? ""), Subject: "Laudo de inspeção predial" } });
+export const renderPdf = (c: ReportContent) => renderBlocksPdf(toBlocks(c), reportOptions(c));
+export const renderDocx = (c: ReportContent) => renderBlocksDocx(toBlocks(c), reportOptions(c));
+
+export async function renderBlocksPdf(blocks: Block[], o: DocOptions): Promise<Buffer> {
+  const doc = new PDFDocument({ size: "A4", margins: { top: 60, bottom: 64, left: 56, right: 56 }, bufferPages: true, info: { Title: winAnsi(o.title), Author: winAnsi(o.author), Subject: winAnsi(o.subject) } });
   const chunks: Buffer[] = [];
   doc.on("data", (d: Buffer) => chunks.push(d));
   const done = new Promise<Buffer>((res) => doc.on("end", () => res(Buffer.concat(chunks))));
@@ -53,7 +60,7 @@ export async function renderPdf(c: ReportContent): Promise<Buffer> {
   for (const bl of blocks) {
     switch (bl.t) {
       case "cover":
-        doc.moveDown(6).font("Helvetica-Bold").fontSize(22).fillColor("#1d2b36").text(T("LAUDO DE INSPEÇÃO PREDIAL"), { align: "center" });
+        doc.moveDown(6).font("Helvetica-Bold").fontSize(22).fillColor("#1d2b36").text(T(o.coverHeading), { align: "center" });
         doc.moveDown(0.6).fontSize(16).text(T(bl.title), { align: "center" }).moveDown(2);
         doc.font("Helvetica").fontSize(11).fillColor("#333");
         for (const l of bl.lines) doc.text(T(l), { align: "center" }).moveDown(0.3);
@@ -125,20 +132,19 @@ export async function renderPdf(c: ReportContent): Promise<Buffer> {
   const range = doc.bufferedPageRange();
   for (let i = range.start; i < range.start + range.count; i++) {
     doc.switchToPage(i);
-    if (c.meta.draft) {
+    if (o.draft) {
       doc.save().rotate(-35, { origin: [doc.page.width / 2, doc.page.height / 2] }).font("Helvetica-Bold").fontSize(70).fillColor("#d0453a").opacity(0.09)
         .text("MINUTA", 0, doc.page.height / 2 - 40, { width: doc.page.width, align: "center", lineBreak: false }).restore().opacity(1);
     }
     const bottom = doc.page.margins.bottom; doc.page.margins.bottom = 0;
-    doc.font("Helvetica").fontSize(8).fillColor("#666").text(T(`${pdfFooter(c)} — página ${i + 1} de ${range.count}`), L, doc.page.height - 40, { width: W, align: "center", lineBreak: false });
+    doc.font("Helvetica").fontSize(8).fillColor("#666").text(T(`${o.footer} — página ${i + 1} de ${range.count}`), L, doc.page.height - 40, { width: W, align: "center", lineBreak: false });
     doc.page.margins.bottom = bottom;
   }
   doc.end();
   return done;
 }
 
-export async function renderDocx(c: ReportContent): Promise<Buffer> {
-  const blocks = toBlocks(c);
+export async function renderBlocksDocx(blocks: Block[], o: DocOptions): Promise<Buffer> {
   const children: (Paragraph | Table)[] = [];
   const border = { style: BorderStyle.SINGLE, size: 4, color: "C3CCD3" };
   const cell = (text: string, pct: number, head = false) => new TableCell({
@@ -149,7 +155,7 @@ export async function renderDocx(c: ReportContent): Promise<Buffer> {
   for (const bl of blocks) {
     switch (bl.t) {
       case "cover":
-        children.push(new Paragraph({ spacing: { before: 2400 }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: "LAUDO DE INSPEÇÃO PREDIAL", bold: true, size: 44 })] }));
+        children.push(new Paragraph({ spacing: { before: 2400 }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: o.coverHeading, bold: true, size: 44 })] }));
         children.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 200, after: 600 }, children: [new TextRun({ text: bl.title, bold: true, size: 32 })] }));
         for (const l of bl.lines) children.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 120 }, children: [new TextRun({ text: l, size: 22 })] }));
         children.push(new Paragraph({ pageBreakBefore: true, children: [] }));
@@ -178,13 +184,13 @@ export async function renderDocx(c: ReportContent): Promise<Buffer> {
         break;
     }
   }
-  const footerText = `${c.meta.reportCode} — Revisão ${c.meta.revision}${c.meta.draft ? " — MINUTA" : ""} — página `;
+  const footerText = `${o.footer} — página `;
   const doc = new Document({
-    creator: c.responsibility.name ?? "SIIGP", title: `${c.meta.reportCode} — ${c.meta.title}`, description: "Laudo de inspeção predial",
+    creator: o.author, title: o.title, description: o.subject,
     styles: { default: { document: { run: { font: "Calibri" } } } },
     sections: [{
       properties: { page: { margin: { top: 1134, bottom: 1134, left: 1134, right: 1134 } } },
-      headers: c.meta.draft ? { default: new Header({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: "MINUTA EM ELABORAÇÃO — SEM VALIDADE TÉCNICA", bold: true, color: "D0453A", size: 18 })] })] }) } : undefined,
+      headers: o.draft ? { default: new Header({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: "MINUTA EM ELABORAÇÃO — SEM VALIDADE TÉCNICA", bold: true, color: "D0453A", size: 18 })] })] }) } : undefined,
       footers: { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: footerText, size: 16, color: "666666" }), new TextRun({ children: [PageNumber.CURRENT], size: 16, color: "666666" }), new TextRun({ text: " de ", size: 16, color: "666666" }), new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 16, color: "666666" })] })] }) },
       children,
     }],

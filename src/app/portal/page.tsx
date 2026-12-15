@@ -1,15 +1,24 @@
 "use client";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { api } from "@/ui/api";
+import { useEffect } from "react";
+import { Empty, ErrorBox, Loading, useFetch } from "@/ui/kit";
 
-/** Destino dos usuários com perfil Cliente (o portal completo é o MOD-13). */
-export default function PortalPlaceholder() {
+type P = { id: string; code: string; name: string; city: string; state: string; published: Record<string, number> };
+
+/** RF-137: empreendimentos liberados para o cliente. */
+export default function PortalHome() {
   const router = useRouter();
+  const { data, error, loading, reload } = useFetch<P[]>("/api/portal/projects");
+  useEffect(() => { if (data?.length === 1) router.replace(`/portal/${data[0].id}`); }, [data, router]);
+  if (error) return <ErrorBox error={error} onRetry={reload} />;
+  if (loading || !data) return <Loading />;
+  if (!data.length) return <Empty title="Nenhum empreendimento liberado">Peça à equipe técnica para liberar o seu acesso.</Empty>;
   return (
-    <main style={{ maxWidth: 640, margin: "60px auto", padding: 20 }}>
-      <h1>Portal do cliente</h1>
-      <p>Seu acesso é pelo portal do cliente. As informações publicadas pela equipe técnica aparecerão aqui.</p>
-      <button className="btn" onClick={async () => { await api("/api/auth/logout", { method: "POST" }).catch(() => {}); router.push("/login"); }}>Sair</button>
-    </main>
+    <div className="stack">
+      <h1>Seus empreendimentos</h1>
+      <ul className="rowlist">{data.map((p) => (
+        <li key={p.id}><span><Link href={`/portal/${p.id}`}><b>{p.name}</b></Link><div className="sub">{p.city}/{p.state} · {p.published.OCCURRENCE ?? 0} ocorrência(s) e {p.published.REPORT_REVISION ?? 0} laudo(s) publicados</div></span></li>))}</ul>
+    </div>
   );
 }

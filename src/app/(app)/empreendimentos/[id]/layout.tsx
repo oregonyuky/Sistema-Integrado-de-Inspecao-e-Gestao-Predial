@@ -20,7 +20,7 @@ export default function ProjectLayout({ children, params }: { children: React.Re
       </>
     );
   }
-  const TABS: [string, string, Module][] = [["", "Visão geral", "CADASTROS"], ["/estrutura", "Estrutura física", "CADASTROS"], ["/sistemas", "Sistemas", "CADASTROS"], ["/componentes", "Componentes", "CADASTROS"], ["/intervencoes", "Intervenções", "CADASTROS"], ["/documentos", "Documentos", "DOCUMENTOS"], ["/anamnese", "Anamnese", "DOCUMENTOS"], ["/avaliacoes", "Avaliações", "DOCUMENTOS"], ["/campanhas", "Campanhas", "CAMPO"], ["/ocorrencias", "Ocorrências", "ANALISE"], ["/acoes", "Plano de ação", "ACOES"], ["/laudos", "Laudos", "LAUDOS"], ["/manutencao", "Manutenção", "MANUTENCAO"], ["/reformas", "Reformas", "REFORMAS"], ["/responsaveis", "Responsáveis", "CADASTROS"], ["/historico", "Histórico", "CADASTROS"]];
+  const TABS: [string, string, Module][] = [["", "Visão geral", "CADASTROS"], ["/estrutura", "Estrutura física", "CADASTROS"], ["/sistemas", "Sistemas", "CADASTROS"], ["/componentes", "Componentes", "CADASTROS"], ["/intervencoes", "Intervenções", "CADASTROS"], ["/documentos", "Documentos", "DOCUMENTOS"], ["/anamnese", "Anamnese", "DOCUMENTOS"], ["/avaliacoes", "Avaliações", "DOCUMENTOS"], ["/campanhas", "Campanhas", "CAMPO"], ["/ocorrencias", "Ocorrências", "ANALISE"], ["/acoes", "Plano de ação", "ACOES"], ["/laudos", "Laudos", "LAUDOS"], ["/manutencao", "Manutenção", "MANUTENCAO"], ["/reformas", "Reformas", "REFORMAS"], ["/solicitacoes", "Portal do cliente", "PORTAL"], ["/responsaveis", "Responsáveis", "CADASTROS"], ["/historico", "Histórico", "CADASTROS"]];
   const tabs = TABS.filter(([, , m]) => can.mod(m)).map(([p, l]) => [base + p, l]);
   return (
     <>
