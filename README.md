@@ -1169,3 +1169,14 @@ O SQL é gerado pelos próprios serviços do sistema (`scripts/exemplo/cenario.t
 
 **Testado:** num banco vazio, num banco que já tinha o catálogo inicial e outros critérios de prioridade, e rodando duas vezes (a segunda é recusada). Depois de aplicado, as telas (painel, ocorrências, ações, laudos, reformas, portal do cliente e app de campo) abriram sem erros, e os usuários de exemplo entraram com a senha acima.
 
+## Normas (SQL)
+
+`prisma/exemplo/normas-siigp.sql` preenche a biblioteca de normas com 26 normas e documentos legais de inspeção, manutenção e reforma predial: NBR 16747, 5674, 14037, 16280, 17170, 13752, 15575, 6118, 9575, 13755, 9050, 5410, 5419, 5626, 8160, 10844, 15527, 12693, 13714, 17240, 10898, 16083 e 16858, além da NR-10, da NR-35 e da Lei 13.589/2018 (PMOC). Também entram as edições, com a vigente marcada (conferida em dez/2026), e as seções "Geral" e uma por parte nas normas divididas em partes. As seções são ligadas aos tipos do catálogo padrão.
+
+```bash
+psql "postgresql://usuario:senha@host:porta/banco" -f prisma/exemplo/normas-siigp.sql
+```
+- Pode rodar mais de uma vez; o que já existe é mantido e só o que falta é inserido.
+- Quando entra uma edição vigente nova, as outras edições daquela norma deixam de ser vigentes (igual à tela).
+- Os números de itens internos das normas (ex.: 5.2.1) não entram: cadastre-os pela tela a partir do seu exemplar.
+
