@@ -1148,3 +1148,22 @@ git pull && npm run build && npm start
 - O "avanço da vistoria" usa a data do último registro de cada item, então um item editado depois aparece no dia da edição.
 - O Gantt de ações mostra no máximo 40 ações, as de prazo mais próximo.
 
+---
+
+# Dados de exemplo (SQL)
+
+`prisma/exemplo/dados-exemplo-siigp.sql` coloca no banco três empreendimentos completos (residencial, comercial e escola), com estrutura, 65 componentes, quatro inspeções, 18 ocorrências analisadas, prioridades, diagnósticos, planos de ação, manutenção, reforma, laudo emitido, portal do cliente e tarefas, além de cinco usuários de exemplo (senha `Siigp-Exemplo-2026`, todos `@exemplo.siigp`). Fotos e anexos não entram, porque um SQL não grava arquivos.
+
+```bash
+psql "postgresql://usuario:senha@host:porta/banco" -f prisma/exemplo/dados-exemplo-siigp.sql
+# ou, sem psql instalado (usa DATABASE_URL):
+npm run db:exemplo
+```
+- Precisa das migrações aplicadas e de um administrador ativo.
+- Roda numa única transação e para sem gravar nada se os dados de exemplo já existirem.
+- Catálogo técnico, manifestações e critérios que a organização já tiver são reaproveitados.
+
+O SQL é gerado pelos próprios serviços do sistema (`scripts/exemplo/cenario.ts` + `scripts/exemplo/gerar-sql.py`), então respeita todas as regras do banco.
+
+**Testado:** num banco vazio, num banco que já tinha o catálogo inicial e outros critérios de prioridade, e rodando duas vezes (a segunda é recusada). Depois de aplicado, as telas (painel, ocorrências, ações, laudos, reformas, portal do cliente e app de campo) abriram sem erros, e os usuários de exemplo entraram com a senha acima.
+
