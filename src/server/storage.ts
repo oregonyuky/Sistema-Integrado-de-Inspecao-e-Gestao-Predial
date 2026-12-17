@@ -9,7 +9,23 @@ import { AppError } from "./errors";
  * Para produção multi-instância, troque este módulo por um provedor de objetos
  * (S3/GCS) mantendo a mesma interface.
  */
-const root = () => path.resolve(process.env.STORAGE_DIR || "./storage");
+/**
+ * Pasta dos anexos: STORAGE_DIR; sem ela, no Railway, a pasta "storage" dentro do volume
+ * (RAILWAY_VOLUME_MOUNT_PATH, definida pelo Railway quando há um volume no serviço); senão ./storage.
+ */
+export function storageRoot() {
+  const vol = process.env.RAILWAY_VOLUME_MOUNT_PATH;
+  return path.resolve(process.env.STORAGE_DIR || (vol ? path.join(vol, "storage") : "./storage"));
+}
+/** Os anexos ficam num disco que sobrevive a novos deploys? (no Railway: só dentro do volume). */
+export function storageIsPersistent() {
+  if (!process.env.RAILWAY_ENVIRONMENT) return true;
+  const vol = process.env.RAILWAY_VOLUME_MOUNT_PATH;
+  if (!vol) return false;
+  const rel = path.relative(path.resolve(vol), storageRoot());
+  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+}
+const root = storageRoot;
 
 export const MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024;
 

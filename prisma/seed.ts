@@ -24,6 +24,10 @@ async function main() {
   const orgName = process.env.SEED_ORG_NAME || "Minha Organização";
   const email = (process.env.SEED_ADMIN_EMAIL || "admin@example.com").toLowerCase();
   const password = process.env.SEED_ADMIN_PASSWORD || "";
+  if (!password && !process.argv.includes("--demo") && (await db.user.count({ where: { role: "ADMIN", status: "ACTIVE" } })) > 0) {
+    console.log("Já existe um administrador e SEED_ADMIN_PASSWORD está vazia: nada a criar.");
+    return;
+  }
   if (password.length < 12) throw new Error("Defina SEED_ADMIN_PASSWORD com pelo menos 12 caracteres.");
 
   const org = await db.organization.upsert({

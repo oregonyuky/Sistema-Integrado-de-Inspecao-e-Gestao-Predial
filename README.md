@@ -2,6 +2,8 @@
 
 O objetivo futuro da plataforma é permitir que engenheiros realizem inspeções prediais, registrem ocorrências, caracterizem manifestações patológicas, realizem diagnósticos, elaborem laudos técnicos, planos de manutenção, planos de reforma e disponibilizem dashboards gerenciais aos clientes.
 
+> **Branch `Railway`:** versão preparada para publicar no Railway (plano Hobby), com PostgreSQL do Railway e volume para os anexos. Passo a passo em [docs/DEPLOY-RAILWAY.md](docs/DEPLOY-RAILWAY.md). Nesta branch, `npm start` aplica as migrações, cria o primeiro administrador e inicia o sistema (`scripts/railway-start.ts`). Para rodar localmente sem isso, use `npm run start:next`.
+
 ---
 
 # Módulo RF01 — Cadastro e Gestão de Empreendimentos
