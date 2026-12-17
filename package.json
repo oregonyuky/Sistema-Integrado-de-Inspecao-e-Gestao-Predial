@@ -17,7 +17,8 @@
     "test": "vitest run",
     "backup": "tsx scripts/backup.ts",
     "restore": "tsx scripts/restore.ts",
-    "start:next": "next start"
+    "start:next": "next start",
+    "db:exemplo": "tsx scripts/exemplo/aplicar-sql.ts"
   },
   "dependencies": {
     "@fontsource/ibm-plex-mono": "^5.3.0",
