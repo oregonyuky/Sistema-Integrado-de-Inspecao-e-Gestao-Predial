@@ -157,7 +157,9 @@ header = f"""-- ================================================================
 --   psql "postgresql://usuario:senha@host:porta/banco" -f dados-exemplo-siigp.sql
 -- =====================================================================================
 
+\\encoding UTF8
 \\set ON_ERROR_STOP on
+SET client_encoding = 'UTF8';
 BEGIN;
 SET LOCAL TIME ZONE 'UTC';
 
