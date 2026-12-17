@@ -44,6 +44,15 @@ async function main() {
     await lock.query("SELECT pg_advisory_lock(472301)");
     const applied = await applyMigrations(url);
     log(applied.length ? `Migrações aplicadas: ${applied.length} (${applied[applied.length - 1]})` : "Banco já atualizado.");
+    // Primeiro deploy (nenhum administrador ainda): diz exatamente o que falta nas variáveis.
+    const admins = Number((await lock.query(`SELECT count(*) AS n FROM "users" WHERE "role" = 'ADMIN' AND "status" = 'ACTIVE'`)).rows[0].n);
+    if (admins === 0) {
+      const pw = process.env.SEED_ADMIN_PASSWORD;
+      const where = "Abra o serviço do SIIGP (não o Postgres) › Variables, crie a variável e clique em Deploy para aplicar.";
+      if (pw === undefined) fail(`banco sem administrador e a variável SEED_ADMIN_PASSWORD NÃO existe neste serviço. ${where}`);
+      if (pw.trim().length < 12) fail(`banco sem administrador e SEED_ADMIN_PASSWORD tem ${pw.trim().length} caractere(s); o mínimo é 12. ${where}`);
+      if (!process.env.SEED_ADMIN_EMAIL) log("SEED_ADMIN_EMAIL não definida: o administrador será admin@example.com.");
+    }
   } finally {
     await lock.query("SELECT pg_advisory_unlock(472301)").catch(() => {});
     await lock.end();
