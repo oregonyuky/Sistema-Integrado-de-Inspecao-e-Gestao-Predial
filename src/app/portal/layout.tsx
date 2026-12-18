@@ -18,9 +18,12 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
       <UIProvider>
         <a className="skip" href="#conteudo">Ir para o conteúdo</a>
         <header className="portalbar">
-          <Link href="/portal" className="brand">SIIGP <span>Portal do cliente</span></Link>
+          <Link href="/portal" className="brand">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logo-predium.png" alt="" width={38} height={38} />PREDIUM INSPECT <span>Portal do cliente</span>
+          </Link>
           <nav aria-label="Portal">
-            <Link href="/portal/notificacoes" className="navlink">Avisos{unread > 0 && <span className="badge badge-bad" style={{ marginLeft: 6 }}>{unread}</span>}</Link>
+            <Link href="/portal/notificacoes" className="navlink">Avisos{unread > 0 && <span className="navcount">{unread}</span>}</Link>
             {!client && <Link href="/empreendimentos" className="navlink">Voltar ao sistema</Link>}
             <span className="sub" style={{ color: "#c9d4da" }}>{user.name}</span>
             <button className="btn btn-sm" onClick={async () => { await api("/api/auth/logout", { method: "POST" }).catch(() => {}); router.push("/login"); }}>Sair</button>
