@@ -58,15 +58,20 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <a className="skip" href="#conteudo">Ir para o conteúdo</a>
         <div className="shell">
           <header className="rail" data-open={open}>
-            <div className="brand">SIIGP<small>{user.organization}</small></div>
+            <div className="brand">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/logo-predium.png" alt="" width={46} height={46} />
+              <span>PREDIUM INSPECT<small>{user.organization}</small></span>
+            </div>
             <button className="btn btn-sm menu-btn" aria-expanded={open} aria-controls="nav" onClick={() => setOpen(!open)}>Menu</button>
             <nav id="nav" aria-label="Principal">
-              <Link href="/notificacoes" className="navlink" aria-current={path.startsWith("/notificacoes") ? "page" : undefined}>Notificações{unread > 0 && <span className="badge badge-bad" style={{ marginLeft: 6 }}>{unread}</span>}</Link>
+              <Link href="/notificacoes" className="navlink" aria-current={path.startsWith("/notificacoes") ? "page" : undefined}>Notificações{unread > 0 && <span className="navcount" aria-label={`${unread} não lida(s)`}>{unread}</span>}</Link>
               {NAV.filter((n) => allows(user.permissions, n.mod, n.op ?? "VIEW")).map((n) => (
                 <Link key={n.href} href={n.href} className="navlink" aria-current={path.startsWith(n.href) ? "page" : undefined}>{n.label}</Link>
               ))}
             </nav>
             <div className="who">
+              <span className="avatar" aria-hidden="true">{user.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase()}</span>
               <b>{user.name}</b><span>{user.profile ? `${profileLabels[user.profile]}${user.role === "VIEWER" ? " (consulta)" : ""}` : roleLabels[user.role]}</span>
               <button className="btn btn-sm" onClick={logout}>Sair</button>
             </div>

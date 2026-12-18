@@ -4,7 +4,7 @@ import { useState } from "react";
 import { qs } from "@/ui/api";
 import { ErrorBox, Loading, SelectField, useFetch } from "@/ui/kit";
 import { conditionLabels } from "@/lib/field";
-import { CH, ChartCard, ChartGrid, Donut, PRIORITY_COLORS, PRIORITY_LABELS } from "@/components/charts";
+import { CH, ChartCard, ChartGrid, Donut, PRIORITY_LABELS } from "@/components/charts";
 
 type Bar = { key: string; label: string; value: number };
 type D = {
@@ -22,29 +22,32 @@ type D = {
 const COND_COLORS = { GOOD: "var(--ok, #2f7d4f)", FAIR: "#c99a2e", POOR: "#d46a2b", CRITICAL: "var(--bad, #b3382c)", NONE: "#9aa7b1" } as const;
 const n = (x: number) => x.toLocaleString("pt-BR");
 
-function Card({ id, title, value, sub, tone }: { id: string; title: string; value: React.ReactNode; sub?: React.ReactNode; tone?: "bad" | "warn" | "ok" }) {
+function Card({ id, title, value, sub, tone, wide }: { id: string; title: string; value: React.ReactNode; sub?: React.ReactNode; tone?: "bad" | "warn" | "ok"; wide?: boolean }) {
   return (
-    <div className="panel" style={{ padding: 14 }}>
-      <div className="sub">{id} · {title}</div>
-      <div style={{ fontSize: 28, fontWeight: 700, color: tone === "bad" ? "var(--bad)" : tone === "warn" ? "#9a6b00" : tone === "ok" ? "var(--ok)" : undefined }}>{value}</div>
-      {sub && <div className="sub">{sub}</div>}
+    <div className={`panel kpi${wide ? " kpi-largo" : ""}`} data-tone={tone}>
+      <div className="kt">{title}</div>
+      <div className="kv">{value}</div>
+      {sub && <div className="ks">{sub}</div>}
+      <div className="kid">{id}</div>
     </div>
   );
 }
 function Bars({ id, title, items, empty = "Sem ocorrências." }: { id: string; title: string; items: Bar[]; empty?: string }) {
   const max = Math.max(1, ...items.map((i) => i.value));
   return (
-    <section className="panel" style={{ padding: 14 }}>
-      <div className="sub" style={{ marginBottom: 6 }}>{id} · {title}</div>
-      {!items.length ? <p className="muted">{empty}</p> : items.map((i) => (
-        <div key={i.key} style={{ display: "grid", gridTemplateColumns: "minmax(90px, 40%) 1fr 36px", gap: 8, alignItems: "center", marginBottom: 4 }}>
-          <span style={{ fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={i.label}>{i.label}</span>
-          <span style={{ background: "var(--off-tint)", borderRadius: 4, height: 14 }}><span style={{ display: "block", width: `${(i.value / max) * 100}%`, height: "100%", background: "var(--steel, #2f5d7c)", borderRadius: 4 }} /></span>
-          <b style={{ textAlign: "right" }}>{i.value}</b>
+    <section className="panel">
+      <h2 className="ptitulo">{title}</h2>
+      <p className="psub">{id}</p>
+      {!items.length ? <p className="muted">{empty}</p> : items.map((i, ix) => (
+        <div key={i.key} className="pbar">
+          <span title={i.label}>{i.label}</span>
+          <span className="trilho"><span data-top={ix === 0 ? "" : undefined} style={{ width: `${(i.value / max) * 100}%`, minWidth: i.value ? 4 : 0 }} /></span>
+          <b>{i.value}</b>
         </div>))}
     </section>
   );
 }
+const PAINEL_PRIORIDADE = { P1: "#B3382C", P2: "#F28C1E", P3: "#2F5D7C", NONE: "#9AA7B1" } as const;
 
 /** MOD-12 — RF-169: dashboard técnico com os 15 indicadores, filtrado por empreendimento e campanha. */
 export default function DashboardPage() {
@@ -54,17 +57,32 @@ export default function DashboardPage() {
   const { data, error, loading, reload } = useFetch<D>(`/api/dashboard${qs({ projectId: f.projectId || undefined, campaignId: f.campaignId || undefined })}`);
   const k = data?.kpis;
   return (
-    <div className="stack">
-      <div className="pagehead"><div><h1>Painel técnico</h1><p className="meta">
-        Indicadores calculados a partir dos registros que você pode ver. Sem campanha escolhida, cada empreendimento entra com a sua campanha mais recente (não cancelada); ações e documentos são do empreendimento inteiro.</p></div></div>
-      <div className="grid">
-        <div className="c6"><SelectField label="Empreendimento" name="projectId" value={f.projectId} onChange={(v) => setF({ projectId: v, campaignId: "" })} placeholder="Todos" options={(projects.data?.items ?? []).map((p) => [p.id, `${p.code} — ${p.name}`] as [string, string])} /></div>
-        <div className="c6"><SelectField label="Campanha" name="campaignId" value={f.campaignId} onChange={(v) => setF((o) => ({ ...o, campaignId: v }))} placeholder={f.projectId ? "Mais recente" : "Escolha o empreendimento"} disabled={!f.projectId}
-          options={(camps.data ?? []).filter((c) => c.campaignStatus !== "CANCELLED").map((c) => [c.id, `${c.code} ${c.title}`] as [string, string])} /></div>
-      </div>
+    <div className="painel">
+      <header className="painel-hero">
+        <svg className="onda" aria-hidden="true" viewBox="0 0 1200 90" preserveAspectRatio="none">
+          <path d="M0 50 C 300 10, 700 90, 1200 30 L1200 90 L0 90 Z" fill="#F28C1E" />
+          <path d="M0 66 C 320 30, 720 104, 1200 52 L1200 90 L0 90 Z" fill="var(--paper)" />
+        </svg>
+        <div>
+          <div>
+            <p className="kicker">Inspeção e gestão predial</p>
+            <h1>Painel técnico</h1>
+            <p className="desc">Indicadores calculados a partir dos registros que você pode ver. Sem campanha escolhida, cada empreendimento entra com a sua campanha mais recente (não cancelada); ações e documentos são do empreendimento inteiro.</p>
+          </div>
+          {data && <div className="chips">
+            <span>{data.scope.projects} empreendimento(s)</span>
+            <span>Inspeção considerada: {data.scope.campaigns.map((c) => c.code).join(", ") || "nenhuma campanha"}</span>
+          </div>}
+        </div>
+      </header>
+      <div className="painel-corpo">
+      <section className="panel painel-filtros" aria-label="Filtros">
+        <SelectField label="Empreendimento" name="projectId" value={f.projectId} onChange={(v) => setF({ projectId: v, campaignId: "" })} placeholder="Todos" options={(projects.data?.items ?? []).map((p) => [p.id, `${p.code} — ${p.name}`] as [string, string])} />
+        <SelectField label="Campanha" name="campaignId" value={f.campaignId} onChange={(v) => setF((o) => ({ ...o, campaignId: v }))} placeholder={f.projectId ? "Mais recente" : "Escolha o empreendimento"} disabled={!f.projectId}
+          options={(camps.data ?? []).filter((c) => c.campaignStatus !== "CANCELLED").map((c) => [c.id, `${c.code} ${c.title}`] as [string, string])} />
+      </section>
       {error ? <ErrorBox error={error} onRetry={reload} /> : loading && !data ? <Loading /> : !k || !data ? null : (<>
-        <p className="sub" style={{ margin: 0 }}>{data.scope.projects} empreendimento(s) · inspeção considerada: {data.scope.campaigns.map((c) => c.code).join(", ") || "nenhuma campanha"}</p>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(210px, 1fr))", gap: 12 }}>
+        <div className="kpis">
           <Card id="KPI-001" title="Componentes cadastrados" value={n(k["KPI-001"].components)} />
           <Card id="KPI-002" title="Componentes inspecionados" value={`${n(k["KPI-002"].inspected)} · ${String(k["KPI-002"].inspectedPct).replace(".", ",")}%`} sub={`de ${n(k["KPI-002"].inScope)} no escopo da inspeção`} tone="ok" />
           <Card id="KPI-003" title="Itens não vistoriados" value={n(k["KPI-003"].total)} sub={`${k["KPI-003"].PENDING} pendente(s) · ${k["KPI-003"].INACCESSIBLE} sem acesso · ${k["KPI-003"].NOT_APPLICABLE} não se aplica`} tone={k["KPI-003"].total ? "warn" : undefined} />
@@ -73,16 +91,16 @@ export default function DashboardPage() {
           <Card id="KPI-010" title="Ações pendentes" value={n(k["KPI-010"].pending)} sub={`${k["KPI-010"].blocked} bloqueada(s)`} />
           <Card id="KPI-011" title="Ações atrasadas" value={n(k["KPI-011"].overdue)} tone={k["KPI-011"].overdue ? "bad" : undefined} />
           <Card id="KPI-012" title="Ações concluídas" value={n(k["KPI-012"].done)} sub={`${String(k["KPI-012"].donePct).replace(".", ",")}% de ${k["KPI-012"].total}`} tone="ok" />
-          <Card id="KPI-013" title="Documentos" value={`${k["KPI-013"].RECEIVED} recebido(s)`} sub={`${k["KPI-013"].PENDING + k["KPI-013"].REQUESTED} pendente(s) (${k["KPI-013"].REQUESTED} solicitado(s)) · ${k["KPI-013"].UNAVAILABLE} indisponível(is) · ${k["KPI-013"].mandatoryMissing} obrigatório(s) faltando`} tone={k["KPI-013"].mandatoryMissing ? "warn" : undefined} />
+          <Card id="KPI-013" wide title="Documentos" value={`${k["KPI-013"].RECEIVED} recebido(s)`} sub={`${k["KPI-013"].PENDING + k["KPI-013"].REQUESTED} pendente(s) (${k["KPI-013"].REQUESTED} solicitado(s)) · ${k["KPI-013"].UNAVAILABLE} indisponível(is) · ${k["KPI-013"].mandatoryMissing} obrigatório(s) faltando`} tone={k["KPI-013"].mandatoryMissing ? "warn" : undefined} />
         </div>
         <ChartGrid min={300}>
           <ChartCard title="Ocorrências por prioridade" sub="KPI-007 · prioridade validada">
-            <Donut label="Ocorrências por prioridade" centerSub="ocorrências" empty="Sem ocorrências." slices={(["P1", "P2", "P3", "NONE"] as const).map((p) => ({ label: PRIORITY_LABELS[p], value: k["KPI-007"][p], color: PRIORITY_COLORS[p] }))} />
+            <Donut label="Ocorrências por prioridade" centerSub="ocorrências" empty="Sem ocorrências." slices={(["P1", "P2", "P3", "NONE"] as const).map((p) => ({ label: PRIORITY_LABELS[p], value: k["KPI-007"][p], color: PAINEL_PRIORIDADE[p] }))} />
           </ChartCard>
           <ChartCard title="Situação das ações" sub="KPI-010 a KPI-012">
             <Donut label="Situação das ações" centerSub="ações" empty="Sem ações." slices={[
               { label: "Concluídas", value: k["KPI-012"].done, color: CH.ok },
-              { label: "Em aberto no prazo", value: Math.max(0, k["KPI-010"].pending - k["KPI-011"].overdue), color: CH.steel },
+              { label: "Em aberto no prazo", value: Math.max(0, k["KPI-010"].pending - k["KPI-011"].overdue), color: "#0F2A4A" },
               { label: "Atrasadas", value: k["KPI-011"].overdue, color: CH.bad }]} />
           </ChartCard>
           <ChartCard title="Cobertura da inspeção" sub="KPI-002 e KPI-003 · itens do escopo">
@@ -93,13 +111,14 @@ export default function DashboardPage() {
               { label: "Não se aplica", value: k["KPI-003"].NOT_APPLICABLE, color: CH.sky }]} />
           </ChartCard>
         </ChartGrid>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: 12 }}>
+        <div className="painel-barras">
           <Bars id="KPI-005" title="Ocorrências por sistema" items={k["KPI-005"]} />
           <Bars id="KPI-006" title="Ocorrências por bloco" items={k["KPI-006"]} />
           <Bars id="KPI-008" title="Ocorrências por natureza" items={k["KPI-008"]} />
         </div>
-        <section className="panel" style={{ padding: 14 }}>
-          <div className="sub" style={{ marginBottom: 6 }}>KPI-014 · Comparação entre inspeções (inspeção considerada × anterior)</div>
+        <section className="panel">
+          <h2 className="ptitulo">Comparação entre inspeções</h2>
+          <p className="psub">KPI-014 · inspeção considerada × anterior (entre parênteses)</p>
           {!k["KPI-014"].length ? <p className="muted">Nenhuma campanha.</p> : <div className="tablewrap"><table className="t stack">
             <thead><tr><th>Empreendimento</th><th>Inspeção</th><th>Ocorrências</th><th>Inspecionados</th><th>Persistentes</th><th>Novas</th><th>Não reencontradas</th></tr></thead>
             <tbody>{k["KPI-014"].map((c) => (
@@ -111,8 +130,9 @@ export default function DashboardPage() {
                 <td data-label="Persistentes">{c.previous ? c.persistent : "—"}</td><td data-label="Novas">{c.previous ? c.new : "—"}</td><td data-label="Não reencontradas">{c.previous ? c.notFoundAgain : "—"}</td>
               </tr>))}</tbody></table></div>}
         </section>
-        <section className="panel" style={{ padding: 14 }}>
-          <div className="sub" style={{ marginBottom: 6 }}>KPI-015 · Condição observada por sistema (componentes inspecionados)</div>
+        <section className="panel">
+          <h2 className="ptitulo">Condição observada por sistema</h2>
+          <p className="psub">KPI-015 · componentes inspecionados</p>
           {!k["KPI-015"].length ? <p className="muted">Nenhum componente inspecionado.</p> : k["KPI-015"].map((s) => (
             <div key={s.key} style={{ display: "grid", gridTemplateColumns: "minmax(90px, 30%) 1fr 36px", gap: 8, alignItems: "center", marginBottom: 6 }}>
               <span style={{ fontSize: 14 }}>{s.label}</span>
@@ -123,6 +143,7 @@ export default function DashboardPage() {
           <div className="sub" style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 6 }}>{(["GOOD", "FAIR", "POOR", "CRITICAL", "NONE"] as const).map((c) => <span key={c}><span style={{ display: "inline-block", width: 10, height: 10, background: COND_COLORS[c], borderRadius: 2, marginRight: 4 }} />{c === "NONE" ? "Sem condição" : conditionLabels[c]}</span>)}</div>
         </section>
       </>)}
+      </div>
     </div>
   );
 }
