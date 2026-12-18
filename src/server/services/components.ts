@@ -4,12 +4,12 @@ import type { Ctx } from "../context";
 import { requireWrite } from "../context";
 import { conflict, invalid, notFound } from "../errors";
 import { audit, diff } from "../audit";
-import { componentQuery, componentSchema, componentUpdateSchema, toDate } from "../validation";
+import { componentInitialParamsSchema, componentQuery, componentSchema, componentUpdateSchema, toDate } from "../validation";
 import { day, ts } from "../serializers";
 import { ensureUuid, loadActiveProject, loadLocation, loadProject, pageArgs } from "./common";
 import { catalogChain, loadCatalogItem } from "./catalog";
 import { listAudit } from "./history";
-import { componentInspectionForm, listPhotos } from "./component-tech";
+import { componentInspectionForm, initialParams, listPhotos } from "./component-tech";
 import { documentsForComponent } from "./documents";
 
 type Cat = { id: string; parentId: string | null; kind: string; code: string; name: string; status: string };
@@ -180,13 +180,14 @@ export async function createComponent(ctx: Ctx, projectId: string, raw: unknown)
     throw conflict("SYSTEM_NOT_SELECTED", "O sistema deste tipo não está selecionado no empreendimento. Selecione-o na aba Sistemas.", { fields: { typeId: "Sistema não selecionado no empreendimento." } });
   await validateLocation(ctx, projectId, input.locationId);
   await assertTagFree(projectId, input.tag);
+  const params = await initialParams(ctx, type.id, componentInitialParamsSchema.parse(raw ?? {}).params);
   const { installedOn, ...rest } = input;
   return db.$transaction(async (tx) => {
     const c = await tx.component.create({
-      data: { ...rest, installedOn: installedOn ? toDate(installedOn) : null, projectId, organizationId: ctx.organizationId },
+      data: { ...rest, params: params as never, installedOn: installedOn ? toDate(installedOn) : null, projectId, organizationId: ctx.organizationId },
       include: withLoc,
     });
-    await audit(tx, ctx, "component", c.id, "CREATE", { publicCode: c.publicCode, type: type.code, locationId: c.locationId });
+    await audit(tx, ctx, "component", c.id, "CREATE", { publicCode: c.publicCode, type: type.code, locationId: c.locationId, ...(Object.keys(params).length ? { params } : {}) });
     return serialize(c, await catalogMap(ctx));
   });
 }

@@ -256,6 +256,10 @@ describe("Etapa 3: sistemas por pavimento e sistema integrado", () => {
   });
 });
 
+async function listComponentsNamed(s: S, name: string) {
+  return db.component.count({ where: { projectId: s.project.id, name } });
+}
+
 describe("Etapa 3: parametrização do componente e da inspeção", () => {
   let s: S;
   let pilar: { id: string };
@@ -293,6 +297,21 @@ describe("Etapa 3: parametrização do componente e da inspeção", () => {
     expect(c.fields.map((f) => f.code)).toEqual(["FCK", "SECAO", "DIM"]);
     expect((await componentHistory(s.org.admin, pilar.id)).items.some((h) => h.action === "PARAMS")).toBe(true);
     expect((await err(updateComponentParams(s.org.viewer, pilar.id, { params: {} }))).status).toBe(403);
+  });
+
+  it("aceita os campos técnicos já no cadastro do componente (obrigatórios podem ficar para depois)", async () => {
+    const lsId = (await getComponent(s.org.viewer, pilar.id)).locationSystemId!;
+    const c = await createComponent(s.org.editor, s.project.id, { typeId: s.pil.id, name: "Pilar 02", locationSystemId: lsId, params: { SECAO: "Circular", FCK: "25" } });
+    const g = await getComponent(s.org.viewer, c.id);
+    expect(g.params).toEqual({ SECAO: "Circular", FCK: 25 });
+    expect((await componentHistory(s.org.admin, c.id)).items.find((h) => h.action === "CREATE")).toBeTruthy();
+    const sem = await createComponent(s.org.editor, s.project.id, { typeId: s.pil.id, name: "Pilar 03", locationSystemId: lsId, params: { SECAO: "" } });
+    expect((await getComponent(s.org.viewer, sem.id)).params).toEqual({});
+    let e = await err(createComponent(s.org.editor, s.project.id, { typeId: s.pil.id, name: "Pilar 04", locationSystemId: lsId, params: { SECAO: "Quadrada" } }));
+    expect(fields(e)["params.SECAO"]).toBeTruthy();
+    e = await err(createComponent(s.org.editor, s.project.id, { typeId: s.pil.id, name: "Pilar 05", locationSystemId: lsId, params: { NAOEXISTE: 1 } }));
+    expect(fields(e)["params.NAOEXISTE"]).toBeTruthy();
+    expect((await listComponentsNamed(s, "Pilar 04")) + (await listComponentsNamed(s, "Pilar 05"))).toBe(0);
   });
 
   it("valores de campo desativado são preservados", async () => {
