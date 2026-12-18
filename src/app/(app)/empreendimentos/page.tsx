@@ -74,14 +74,14 @@ type Port = { occurrences: { id: string; label: string; value: number }[] | null
 function PortfolioCharts() {
   const { data } = useFetch<Port>("/api/charts");
   if (!data || ![data.occurrences, data.overdueActions, data.components].some((x) => x && x.length > 1)) return null;
-  const top = (x: Port["components"]) => (x ?? []).slice(0, 10);
+  const top = (x: Port["components"]) => (x ?? []).slice(0, 10).map((i) => ({ ...i, href: `/empreendimentos/${i.id}` }));
   return (
     <div style={{ marginBottom: 16 }}>
       <ChartSection id="empreendimentos">
         <ChartGrid>
-          {data.occurrences && <ChartCard title="Ocorrências por empreendimento" sub="Inspeção mais recente de cada um."><HBars label="Ocorrências por empreendimento" items={top(data.occurrences)} /></ChartCard>}
-          {data.overdueActions && <ChartCard title="Ações atrasadas por empreendimento"><HBars label="Ações atrasadas por empreendimento" items={top(data.overdueActions)} color={CH.bad} /></ChartCard>}
-          {data.components && <ChartCard title="Componentes cadastrados"><HBars label="Componentes por empreendimento" items={top(data.components)} color={CH.sky} /></ChartCard>}
+          {data.occurrences && <ChartCard title="Ocorrências por empreendimento" sub="Inspeção mais recente de cada um."><HBars label="Ocorrências por empreendimento" items={top(data.occurrences)} /><p className="hint" style={{ margin: "10px 0 0" }}>Clique em um empreendimento para abri-lo.</p></ChartCard>}
+          {data.overdueActions && <ChartCard title="Ações atrasadas por empreendimento"><HBars label="Ações atrasadas por empreendimento" items={top(data.overdueActions)} color={CH.bad} /><p className="hint" style={{ margin: "10px 0 0" }}>Clique em um empreendimento para abri-lo.</p></ChartCard>}
+          {data.components && <ChartCard title="Componentes cadastrados"><HBars label="Componentes por empreendimento" items={top(data.components)} color={CH.sky} /><p className="hint" style={{ margin: "10px 0 0" }}>Clique em um empreendimento para abri-lo.</p></ChartCard>}
         </ChartGrid>
       </ChartSection>
     </div>

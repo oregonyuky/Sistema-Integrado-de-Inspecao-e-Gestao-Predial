@@ -1,5 +1,6 @@
 "use client";
 import type { ReactNode } from "react";
+import Link from "next/link";
 
 /**
  * Gráficos simples em SVG/HTML, sem biblioteca externa, nas cores do sistema.
@@ -62,17 +63,27 @@ export function Donut({ slices, center, centerSub, label, empty = "Sem dados." }
   );
 }
 
-export function HBars({ items, color = CH.steel, label, empty = "Sem dados.", labelWidth = "40%" }: { items: { label: string; value: number; color?: string; href?: string }[]; color?: string; label: string; empty?: string; labelWidth?: string }) {
+export function HBars({ items, color = CH.steel, label, empty = "Sem dados.", labelWidth = "40%", linkHint = "Abrir" }: { items: { label: string; value: number; color?: string; href?: string }[]; color?: string; label: string; empty?: string; labelWidth?: string; linkHint?: string }) {
   if (!items.length) return <p className="muted" style={{ margin: 0 }}>{empty}</p>;
   const max = Math.max(1, ...items.map((i) => i.value));
+  const linked = items.some((i) => i.href);
+  const bar = (i: (typeof items)[number]) => (<>
+    <span className="hbar-l" title={i.href ? undefined : i.label}>{i.label}</span>
+    <span style={{ background: "var(--off-tint)", borderRadius: 3, height: 14 }}><span style={{ display: "block", width: `${(i.value / max) * 100}%`, minWidth: i.value ? 3 : 0, height: "100%", background: i.color ?? color, borderRadius: 3 }} /></span>
+    <b style={{ textAlign: "right" }}>{fmt(i.value)}</b>
+  </>);
+  const cols = `minmax(90px, ${labelWidth}) 1fr 40px${linked ? " 12px" : ""}`;
+  if (linked) return (
+    <ul className="hbars-links" aria-label={label} style={{ display: "grid", gap: 2 }}>
+      {items.map((i) => (
+        <li key={i.href ?? i.label}>{i.href
+          ? <Link href={i.href} className="hbar-row" style={{ gridTemplateColumns: cols }} data-tip={`${linkHint} ${i.label}`} aria-label={`${i.label}: ${fmt(i.value)}. ${linkHint} ${i.label}`}>{bar(i)}<span className="hbar-go" aria-hidden="true">›</span></Link>
+          : <div className="hbar-row" style={{ gridTemplateColumns: cols }}>{bar(i)}<span /></div>}</li>))}
+    </ul>
+  );
   return (
     <div role="img" aria-label={`${label}: ${items.map((i) => `${i.label} ${i.value}`).join(", ")}`} style={{ display: "grid", gap: 6 }}>
-      {items.map((i) => (
-        <div key={i.label} style={{ display: "grid", gridTemplateColumns: `minmax(90px, ${labelWidth}) 1fr 40px`, gap: 8, alignItems: "center", fontSize: 13.5 }}>
-          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={i.label}>{i.label}</span>
-          <span style={{ background: "var(--off-tint)", borderRadius: 3, height: 14 }}><span style={{ display: "block", width: `${(i.value / max) * 100}%`, minWidth: i.value ? 3 : 0, height: "100%", background: i.color ?? color, borderRadius: 3 }} /></span>
-          <b style={{ textAlign: "right" }}>{fmt(i.value)}</b>
-        </div>))}
+      {items.map((i) => <div key={i.label} className="hbar-row" style={{ gridTemplateColumns: cols }}>{bar(i)}</div>)}
     </div>
   );
 }

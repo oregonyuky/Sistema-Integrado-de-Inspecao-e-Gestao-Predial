@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "@/ui/api";
+import Link from "next/link";
 import { Modal, SelectField, TextArea, TextField, useFetch, useToast } from "@/ui/kit";
 import type { CatItem } from "./catalog-types";
 import type { TechTree } from "./structure-types";
@@ -11,6 +12,7 @@ export type CompData = {
   id: string; name: string; tag: string | null; manufacturer: string | null; model: string | null; serialNumber: string | null; installedOn: string | null;
   description: string | null; notes: string | null; type: { id: string; name: string } | null; location: { id: string } | null; locationSystemId: string | null;
 };
+type TypeField = { id: string; code: string; label: string; kind: "TEXT" | "NUMBER" | "DATE" | "BOOLEAN" | "SELECT"; unit: string | null; options: string[]; required: boolean };
 const s = (x: unknown) => (x === null || x === undefined ? "" : String(x));
 
 /**
@@ -36,6 +38,12 @@ export function ComponentModal({ projectId, open, component, presetLocationSyste
     /* eslint-disable-next-line */
   }, [open, edit?.id, presetLocationSystemId]);
   const set = (k: string) => (x: string) => { setV((o) => ({ ...o, [k]: x })); setErrs((o) => ({ ...o, [k]: "" })); };
+  // Parametrização do componente (campos técnicos do tipo): só no cadastro; na edição fica na ficha.
+  const [pv, setPv] = useState<Record<string, string>>({});
+  const fields = useFetch<TypeField[]>(open && !edit && v.typeId ? `/api/catalog/${v.typeId}/fields?status=ACTIVE` : null);
+  useEffect(() => { setPv({}); }, [v.typeId, open]);
+  const [moreOpen, setMoreOpen] = useState(false);
+  useEffect(() => { if (open) setMoreOpen(!!edit); }, [open, edit]);
 
   const byId = useMemo(() => new Map((cat.data?.items ?? []).map((i) => [i.id, i])), [cat.data]);
   const rootOf = (id: string) => { let c = byId.get(id); while (c?.parentId) c = byId.get(c.parentId); return c?.id; };
@@ -77,11 +85,16 @@ export function ComponentModal({ projectId, open, component, presetLocationSyste
     setErrs(er); if (Object.keys(er).length) return setTop("Revise os campos destacados.");
     setBusy(true); setTop("");
     const { typeId: tId, ...rest } = v;
-    const body = { ...rest, locationSystemId: v.locationSystemId || null, locationId: v.locationSystemId ? null : v.locationId || null, ...(edit ? {} : { typeId: tId }) };
+    const params = Object.fromEntries(Object.entries(pv).filter(([, x]) => x !== ""));
+    const body = { ...rest, locationSystemId: v.locationSystemId || null, locationId: v.locationSystemId ? null : v.locationId || null, ...(edit ? {} : { typeId: tId, ...(Object.keys(params).length ? { params } : {}) }) };
     try {
       const r = edit ? await api<{ id: string }>(`/api/components/${edit.id}`, { method: "PUT", body }) : await api<{ id: string }>(`/api/projects/${projectId}/components`, { body });
       toast.ok(edit ? "Componente atualizado." : "Componente cadastrado."); onSaved(r.id);
-    } catch (x) { if (x instanceof ApiError) { setErrs(x.fields); setTop(x.message); } else setTop("Não foi possível salvar."); setBusy(false); }
+    } catch (x) {
+      if (x instanceof ApiError) { setErrs(x.fields); setTop(x.message); if (Object.keys(x.fields).some((k) => ["manufacturer", "model", "serialNumber", "installedOn", "description", "notes"].includes(k))) setMoreOpen(true); }
+      else setTop("Não foi possível salvar.");
+      setBusy(false);
+    }
   }
   const noTypes = !edit && sys.data && cat.data && tech.data && typeOptions.length === 0;
   return (
@@ -99,12 +112,42 @@ export function ComponentModal({ projectId, open, component, presetLocationSyste
         <div style={{ gridColumn: "span 12" }}><SelectField label="Pavimento › sistema (NH02 › NH03)" name="locationSystemId" value={v.locationSystemId ?? ""} onChange={set("locationSystemId")} error={errs.locationSystemId}
           options={lsOptions} placeholder={lsOptions.length ? "Nenhum (usar local livre)" : "Nenhum sistema cadastrado em pavimentos"} hint="Recomendado: o componente fica na árvore Bloco › Pavimento › Sistema › Tipo." /></div>
         {!v.locationSystemId && <div style={{ gridColumn: "span 12" }}><SelectField label="Local livre no empreendimento" name="locationId" value={v.locationId ?? ""} onChange={set("locationId")} error={errs.locationId} options={locOptions} placeholder="Sem local definido" /></div>}
-        <div className="c4"><TextField label="Fabricante" name="manufacturer" value={v.manufacturer ?? ""} onChange={set("manufacturer")} error={errs.manufacturer} maxLength={120} /></div>
-        <div className="c4"><TextField label="Modelo" name="model" value={v.model ?? ""} onChange={set("model")} error={errs.model} maxLength={120} /></div>
-        <div className="c4"><TextField label="Nº de série" name="serialNumber" value={v.serialNumber ?? ""} onChange={set("serialNumber")} error={errs.serialNumber} maxLength={120} /></div>
-        <div className="c4"><TextField label="Instalado em" name="installedOn" type="date" value={v.installedOn ?? ""} onChange={set("installedOn")} error={errs.installedOn} /></div>
-        <div style={{ gridColumn: "span 12" }}><TextArea label="Descrição" name="description" value={v.description ?? ""} onChange={set("description")} error={errs.description} maxLength={4000} /></div>
-        <div style={{ gridColumn: "span 12" }}><TextArea label="Observações" name="notes" value={v.notes ?? ""} onChange={set("notes")} error={errs.notes} maxLength={4000} /></div>
+        {!edit && v.typeId && <div style={{ gridColumn: "span 12" }}>
+          <section className="paramsbox" aria-labelledby="cm-param-tit">
+            <div className="paramsbox-head"><h3 id="cm-param-tit">Parametrização do componente</h3>
+              {fields.data && fields.data.length > 0 && <span>{fields.data.length} campo(s) do tipo “{byId.get(v.typeId)?.name ?? ""}”</span>}</div>
+            {fields.loading && !fields.data ? <p className="muted">Carregando os campos do tipo…</p>
+              : fields.error ? <p className="muted">Não foi possível carregar os campos técnicos. Você pode preenchê-los depois, na ficha do componente.</p>
+              : !fields.data?.length ? <p className="muted" style={{ margin: 0 }}>Este tipo ainda não tem campos técnicos. Defina-os no <Link href="/catalogo">Catálogo técnico</Link> (aba Campos técnicos).</p>
+              : <>
+                <p className="muted">Dados técnicos definidos no Catálogo técnico para este tipo. Pode deixar em branco e preencher depois na ficha do componente.</p>
+                <div className="grid">{fields.data.map((f) => {
+                  const val = pv[f.code] ?? ""; const key = `params.${f.code}`;
+                  const on = (x: string) => { setPv((o) => ({ ...o, [f.code]: x })); setErrs((o) => ({ ...o, [key]: "" })); };
+                  const label = `${f.label}${f.unit ? ` (${f.unit})` : ""}`;
+                  return <div key={f.id} className="c6">{
+                    f.kind === "SELECT" ? <SelectField label={label} name={`p_${f.code}`} required={f.required} value={val} onChange={on} error={errs[key]} options={f.options.map((o) => [o, o])} placeholder="Não informado" />
+                    : f.kind === "BOOLEAN" ? <SelectField label={label} name={`p_${f.code}`} required={f.required} value={val} onChange={on} error={errs[key]} options={[["true", "Sim"], ["false", "Não"]]} placeholder="Não informado" />
+                    : <TextField label={label} name={`p_${f.code}`} required={f.required} value={val} onChange={on} error={errs[key]} type={f.kind === "DATE" ? "date" : "text"} inputMode={f.kind === "NUMBER" ? "decimal" : undefined} maxLength={500} />
+                  }</div>;
+                })}</div>
+                {fields.data.some((f) => f.required) && <p className="hint" style={{ marginTop: 8 }}>Campos com * são obrigatórios do tipo. Se ficarem em branco, aparecem como pendência na ficha do componente.</p>}
+              </>}
+          </section>
+        </div>}
+        <div style={{ gridColumn: "span 12" }}>
+          <details className="morebox" open={moreOpen} onToggle={(e) => setMoreOpen((e.currentTarget as HTMLDetailsElement).open)}>
+            <summary>Dados de fabricação e observações</summary>
+            <div className="grid" style={{ marginTop: 12 }}>
+          <div className="c4"><TextField label="Fabricante" name="manufacturer" value={v.manufacturer ?? ""} onChange={set("manufacturer")} error={errs.manufacturer} maxLength={120} /></div>
+          <div className="c4"><TextField label="Modelo" name="model" value={v.model ?? ""} onChange={set("model")} error={errs.model} maxLength={120} /></div>
+          <div className="c4"><TextField label="Nº de série" name="serialNumber" value={v.serialNumber ?? ""} onChange={set("serialNumber")} error={errs.serialNumber} maxLength={120} /></div>
+          <div className="c4"><TextField label="Instalado em" name="installedOn" type="date" value={v.installedOn ?? ""} onChange={set("installedOn")} error={errs.installedOn} /></div>
+          <div style={{ gridColumn: "span 12" }}><TextArea label="Descrição" name="description" value={v.description ?? ""} onChange={set("description")} error={errs.description} maxLength={4000} /></div>
+          <div style={{ gridColumn: "span 12" }}><TextArea label="Observações" name="notes" value={v.notes ?? ""} onChange={set("notes")} error={errs.notes} maxLength={4000} /></div>
+            </div>
+          </details>
+        </div>
       </div>
     </Modal>
   );

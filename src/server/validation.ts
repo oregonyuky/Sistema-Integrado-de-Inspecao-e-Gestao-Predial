@@ -556,6 +556,8 @@ export const typeFieldSchema = z
   });
 
 export const componentParamsSchema = z.object({ params: z.record(z.unknown()) });
+/** Campos técnicos opcionais enviados junto com o cadastro do componente. */
+export const componentInitialParamsSchema = z.object({ params: z.record(z.unknown()).optional() });
 export const exclusionSchema = z.object({ reason: optText(500) });
 export const photoCaptionSchema = optText(300);
 

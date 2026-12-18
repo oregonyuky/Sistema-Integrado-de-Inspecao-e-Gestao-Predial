@@ -130,6 +130,27 @@ function coerce(f: CatalogTypeField, v: unknown): { ok: true; value: unknown } |
   }
 }
 
+/**
+ * Valores iniciais dos campos técnicos, informados no cadastro do componente.
+ * Valida cada valor como na ficha, mas aceita obrigatórios em branco: o componente nasce
+ * com a pendência, e ela aparece na ficha como já acontece hoje.
+ */
+export async function initialParams(ctx: Ctx, typeId: string, params: Record<string, unknown> | undefined) {
+  if (!params || !Object.keys(params).length) return {};
+  const fields = await db.catalogTypeField.findMany({ where: { typeId, organizationId: ctx.organizationId, status: "ACTIVE" } });
+  const out: Record<string, unknown> = {};
+  const errors: Record<string, string> = {};
+  for (const f of fields) {
+    const r = coerce(f, params[f.code]);
+    if (!r.ok) errors[`params.${f.code}`] = r.msg;
+    else if (r.value !== null) out[f.code] = r.value;
+  }
+  const unknown = Object.keys(params).filter((k) => !fields.some((f) => f.code === k));
+  if (unknown.length) errors[`params.${unknown[0]}`] = "Campo não existe ou está inativo para este tipo.";
+  if (Object.keys(errors).length) throw invalid("Revise os campos técnicos.", errors);
+  return out;
+}
+
 /** Valida e grava os valores. Valores de campos desativados são preservados (não são apagados). */
 export async function updateComponentParams(ctx: Ctx, id: string, raw: unknown) {
   requireWrite(ctx);
