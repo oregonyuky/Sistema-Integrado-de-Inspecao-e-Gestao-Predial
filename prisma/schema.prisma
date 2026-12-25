@@ -2809,6 +2809,10 @@ model ReportRevision {
   procedures           String?
   conclusion           String?
   limitations          String?
+  objective            String?
+  siteRepresentative   String?             @map("site_representative")
+  documentAnalysis     String?             @map("document_analysis")
+  overallOpinion       String?             @map("overall_opinion")
   technicalLeadId      String?             @map("technical_lead_id") @db.Uuid
   responsibilityKind   String?             @map("responsibility_kind") // ART, RRT ou TRT
   responsibilityNumber String?             @map("responsibility_number")

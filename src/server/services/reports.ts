@@ -131,6 +131,7 @@ export async function createReport(ctx: Ctx, projectId: string, raw: unknown) {
 const serRevision = (r: ReportRevision, names: Map<string, string>) => ({
   id: r.id, revision: r.revision, state: r.state, templateId: r.templateId, revisionReason: r.revisionReason, buildingDescription: r.buildingDescription,
   methodology: r.methodology, procedures: r.procedures, conclusion: r.conclusion, limitations: r.limitations, technicalLeadId: r.technicalLeadId,
+  objective: r.objective, siteRepresentative: r.siteRepresentative, documentAnalysis: r.documentAnalysis, overallOpinion: r.overallOpinion,
   technicalLead: r.technicalLeadId ? names.get(r.technicalLeadId) ?? null : null, responsibilityKind: r.responsibilityKind, responsibilityNumber: r.responsibilityNumber,
   occurrenceIds: r.occurrenceIds, photoIds: r.photoIds, anamnesisIds: r.anamnesisIds, evaluationIds: r.evaluationIds, contentSha256: r.contentSha256,
   issuedAt: r.issuedAt ? ts(r.issuedAt) : null, issuedBy: r.issuedById ? names.get(r.issuedById) ?? null : null, supersededAt: r.supersededAt ? ts(r.supersededAt) : null,
@@ -264,7 +265,7 @@ export async function newRevision(ctx: Ctx, reportId: string, raw: unknown) {
     const n = await tx.reportRevision.create({
       data: {
         organizationId: ctx.organizationId, reportId, revision: all[0].revision + 1, revisionReason: v.reason, templateId: template.id,
-        buildingDescription: base.buildingDescription, methodology: base.methodology, procedures: base.procedures, conclusion: base.conclusion, limitations: base.limitations,
+        buildingDescription: base.buildingDescription, methodology: base.methodology, procedures: base.procedures, conclusion: base.conclusion, limitations: base.limitations, objective: base.objective, siteRepresentative: base.siteRepresentative, documentAnalysis: base.documentAnalysis, overallOpinion: base.overallOpinion,
         technicalLeadId: base.technicalLeadId, responsibilityKind: base.responsibilityKind, responsibilityNumber: base.responsibilityNumber,
         occurrenceIds: base.occurrenceIds, photoIds: base.photoIds, anamnesisIds: base.anamnesisIds, evaluationIds: base.evaluationIds, createdById: ctx.userId, updatedById: ctx.userId,
       },
