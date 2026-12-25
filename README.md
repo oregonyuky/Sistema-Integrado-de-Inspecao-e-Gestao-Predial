@@ -1215,6 +1215,14 @@ git pull && npm run build && npm start
 
 **Testes:** `npm test` tem 293 testes passando; 1 é novo e confere as contagens, o mapa de calor, a evolução por campanha, o escopo restrito e a seção oculta sem permissão. `tsc` e `next build` passaram. No navegador, as 9 telas abriram com os gráficos, sem erros de página, e sem rolagem horizontal a 390 px.
 
+**Gráficos dinâmicos** (em todas as telas com gráfico: Painel, Empreendimentos, Estrutura, Componentes, Ocorrências, Campanhas, Plano de ação, Manutenção e Documentos):
+- **Entrada animada** quando o gráfico aparece na tela: barras crescem em sequência, a rosca se desenha, a linha se traça, os pontos e as células do mapa de calor surgem, e os números (inclusive os cartões de KPI do Painel) contam até o valor.
+- **Dica ao passar o mouse** com valor e porcentagem (do total, da linha ou da rosca), destacando o item e esmaecendo os demais. No gráfico de linha, uma guia vertical mostra todas as séries naquele ponto. Pelo teclado: Tab chega às barras clicáveis e à legenda; no gráfico de linha, as setas ← → percorrem os pontos.
+- **Legenda clicável** na rosca, nas barras empilhadas, no gráfico de linha e na condição por sistema (KPI-015): esconde ou mostra a categoria e recalcula o gráfico. A última categoria visível não pode ser escondida.
+- **Troca suave** ao mudar filtros: barras e fatias passam do valor antigo para o novo.
+- Quem ativa "reduzir movimento" no sistema e a impressão recebem o gráfico pronto, sem animação. Os PDFs e DOCX não mudam.
+- Os cliques continuam como antes: nos gráficos de Empreendimentos, cada barra abre o empreendimento. Clicar num gráfico ainda não filtra a lista da tela.
+
 **Limitações:**
 - O "avanço da vistoria" usa a data do último registro de cada item, então um item editado depois aparece no dia da edição.
 - O Gantt de ações mostra no máximo 40 ações, as de prazo mais próximo.
