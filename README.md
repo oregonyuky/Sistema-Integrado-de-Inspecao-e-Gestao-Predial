@@ -742,6 +742,38 @@ npm run build && npm start
 
 Sem erros de página. Telas sem rolagem horizontal a 390 px.
 
+## Laudo no modelo completo (NBR 16747)
+O PDF e o DOCX do laudo seguem o modelo de laudo de inspeção predial da organização:
+- **Abertura:** capa com quadro de identificação, controle do documento, histórico de revisões e sumário.
+- **14 seções:**
+  1. identificação do solicitante e responsável legal;
+  2. objetivo e finalidade;
+  3. caracterização e setores;
+  4. referências técnicas, requisitos dos usuários e terminologia;
+  5. metodologia, etapas, característica da vistoria e datas e condições por dia;
+  6. matriz documental solicitado × disponibilizado, análise e pendências;
+  7. anamnese;
+  8. abrangência (contemplado, limitado e instrumentos);
+  9. constatações em ficha;
+  10. patamares, quadro consolidado e diretrizes P1;
+  11. avaliação da manutenção e do uso;
+  12. plano consolidado com responsável e modelo de encerramento;
+  13. conclusões, parecer global e limitações;
+  14. encerramento com assinatura e relação de anexos.
+- **Anexos:**
+  - A — registro fotográfico;
+  - B — fichas de vistoria;
+  - C — checklist de documentação;
+  - D — ficha de anamnese;
+  - E — matriz de controle das recomendações.
+
+**Origem do conteúdo:**
+- **Dados do sistema:** o conteúdo vem dos registros: cliente, responsáveis do empreendimento (síndico), campanha, leituras ambientais, checklist de documentos, normas da biblioteca ligadas aos sistemas, ocorrências, plano de ação e avaliações.
+- **Campos novos da revisão:** quatro campos são redigidos na revisão: objetivo, representante durante a vistoria, análise documental e parecer global. Eles vêm da migração `20270220000000_report_model_fields`.
+- **Textos de critérios:** terminologia, patamares, etapas e diretrizes entram sempre.
+
+Revisões emitidas antes desta versão continuam saindo com o conteúdo congelado que tinham, sem as partes novas.
+
 ## Limitações do MOD-08
 - **Fontes do PDF:** o PDF usa as fontes padrão (Helvetica, codificação WinAnsi), que cobrem o português. Símbolos fora dela são trocados (ex.: "²" vira "2" e "→" vira "->"). O DOCX mantém todos os caracteres.
 - **Fotos:** fotos WEBP não são incorporadas; só a legenda aparece, com aviso.
@@ -821,7 +853,46 @@ Sem erros de página e sem rolagem horizontal a 390 px.
 - O sistema **não traz uma tabela de periodicidades da NBR 5674 ou dos fabricantes**: o profissional informa a periodicidade e a referência.
 - Uma revisão não altera as datas já executadas. Se a nova periodicidade não passar por uma data executada, essa execução continua no histórico, mas deixa de aparecer no calendário.
 - Não há envio de lembretes por e-mail.
-- Não há exportação do calendário (a exportação de dados entra no MOD-15).
+- O calendário é exportado dentro do Programa de Manutenção (abaixo). Os dados em planilha estão no MOD-15.
+
+## Programa de Manutenção Predial (NBR 5674) em PDF e DOCX
+Na tela do plano, os botões **PDF** e **DOCX** geram o programa completo.
+
+**Abertura:** capa, controle do documento, histórico de revisões (versões publicadas) e sumário.
+
+**18 seções:**
+1. Apresentação.
+2. Objetivos.
+3. Referências e normas indicadas nas atividades.
+4. Caracterização e inventário dos sistemas (S01, S02…).
+5. Diretrizes: modalidades, responsáveis e periodicidades.
+6. Programa preventivo por sistema.
+7. Rotineiro.
+8. Cronograma anual de 12 meses e previsão orçamentária (previsto × realizado).
+9. Priorização.
+10. Corretivas, com as ações em aberto do plano de ação.
+11. Inspeções periódicas.
+12. Contratação.
+13. Gestão documental, com os documentos do empreendimento.
+14. Indicadores calculados pelo sistema: cumprimento, preventivas no prazo, corretivas pendentes, prazo médio, desvio orçamentário, reincidência e índice de documentação.
+15. Responsabilidades.
+16. Revisão.
+17. Disposições finais.
+18. Aprovação.
+
+**Anexos:**
+- **Anexo I:** checklist.
+- **Anexo II:** modelo de ordem de serviço.
+- **Anexo III:** livro de registro com as execuções.
+- **Anexo IV:** cadastro de equipamentos.
+- **Anexo V:** matriz de controle com última e próxima execução.
+- **Anexo VI:** rastreabilidade.
+
+O documento mostra o conteúdo atual do plano. Se houver alterações não publicadas, o rodapé avisa.
+
+**Sem dado no sistema:**
+- **Taxa de retrabalho:** não é registrada, então sai como "Não registrado no sistema".
+- **Responsáveis por sigla:** a classificação EML/EC/EE do modelo não existe no cadastro. No lugar dela sai a lista dos responsáveis das atividades.
 
 ---
 

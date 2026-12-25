@@ -14,7 +14,7 @@ import { ErrorBox, Loading, SelectField, TextArea, TextField, opts, useAction, u
 
 type Rev = {
   id: string; revision: number; state: keyof typeof revisionStateLabels; templateId: string; revisionReason: string | null; buildingDescription: string | null; methodology: string | null;
-  procedures: string | null; conclusion: string | null; limitations: string | null; technicalLeadId: string | null; technicalLead: string | null; responsibilityKind: string | null;
+  procedures: string | null; conclusion: string | null; limitations: string | null; objective: string | null; siteRepresentative: string | null; documentAnalysis: string | null; overallOpinion: string | null; technicalLeadId: string | null; technicalLead: string | null; responsibilityKind: string | null;
   responsibilityNumber: string | null; occurrenceIds: string[]; photoIds: string[]; anamnesisIds: string[]; evaluationIds: string[]; contentSha256: string | null;
   issuedAt: string | null; issuedBy: string | null; supersededAt: string | null; createdBy: string | null; createdAt: string; updatedBy: string | null; updatedAt: string;
 };
@@ -81,7 +81,8 @@ function DraftEditor({ report, rev, canWrite, meId, reload, busy, run }: { repor
   const tpls = useFetch<Tpl[]>("/api/report-templates");
   const [v, setV] = useState<Draft>(() => ({
     title: report.title, templateId: rev.templateId, buildingDescription: rev.buildingDescription ?? "", methodology: rev.methodology ?? "", procedures: rev.procedures ?? "",
-    conclusion: rev.conclusion ?? "", limitations: rev.limitations ?? "", technicalLeadId: rev.technicalLeadId ?? "", responsibilityKind: rev.responsibilityKind ?? "",
+    conclusion: rev.conclusion ?? "", limitations: rev.limitations ?? "", objective: rev.objective ?? "", siteRepresentative: rev.siteRepresentative ?? "",
+    documentAnalysis: rev.documentAnalysis ?? "", overallOpinion: rev.overallOpinion ?? "", technicalLeadId: rev.technicalLeadId ?? "", responsibilityKind: rev.responsibilityKind ?? "",
     responsibilityNumber: rev.responsibilityNumber ?? "", occurrenceIds: rev.occurrenceIds, photoIds: rev.photoIds, anamnesisIds: rev.anamnesisIds, evaluationIds: rev.evaluationIds,
   }));
   const [errs, setErrs] = useState<Record<string, string>>({}); const [top, setTop] = useState(""); const [dirty, setDirty] = useState(false); const [ver, setVer] = useState(0);
@@ -111,9 +112,12 @@ function DraftEditor({ report, rev, canWrite, meId, reload, busy, run }: { repor
         <div className="grid">
           <div className="c8"><TextField label="Título do laudo" name="title" required value={v.title} onChange={(x) => set("title", x)} error={errs.title} maxLength={300} disabled={ro} /></div>
           <div className="c4"><SelectField label="Modelo (RF-088)" name="templateId" required value={v.templateId} onChange={(x) => set("templateId", x)} options={tplOpts} disabled={ro} /></div>
+          <div className="c8"><TextArea label="Objetivo e finalidade (seção 2)" name="objective" value={v.objective ?? ""} onChange={(x) => set("objective", x)} maxLength={20000} hint="Em branco, o laudo usa o texto padrão de objetivo da inspeção predial (NBR 16747). Os objetivos específicos e a limitação de finalidade entram sempre." /></div>
+          <div className="c4"><TextField label="Representante durante a vistoria" name="siteRepresentative" value={v.siteRepresentative ?? ""} onChange={(x) => set("siteRepresentative", x)} maxLength={300} hint="Ex.: Carlos Eduardo — zelador." disabled={ro} /></div>
           <div style={{ gridColumn: "span 12" }}><TextArea label="Caracterização técnica da edificação (RF-090)" name="buildingDescription" value={v.buildingDescription ?? ""} onChange={(x) => set("buildingDescription", x)} maxLength={20000} hint="Os dados cadastrais (áreas, idade, tipologia, blocos e sistemas) entram automaticamente." /></div>
           <div className="c6"><TextArea label="Metodologia (RF-091)" name="methodology" required value={v.methodology ?? ""} onChange={(x) => set("methodology", x)} error={errs.methodology} maxLength={20000} hint="Datas, equipe, escopo e instrumentos vêm da campanha." /></div>
           <div className="c6"><TextArea label="Procedimentos adotados" name="procedures" value={v.procedures ?? ""} onChange={(x) => set("procedures", x)} maxLength={20000} /></div>
+          <div style={{ gridColumn: "span 12" }}><TextArea label="Análise documental (seção 6.1)" name="documentAnalysis" value={v.documentAnalysis ?? ""} onChange={(x) => set("documentAnalysis", x)} maxLength={20000} hint="A matriz solicitado × disponibilizado, os documentos pendentes e o checklist do Anexo C vêm do checklist de documentos do empreendimento." /></div>
         </div>
       </section>
 
@@ -152,6 +156,7 @@ function DraftEditor({ report, rev, canWrite, meId, reload, busy, run }: { repor
         <div className="sectionhead"><h2>Conclusão, limitações e responsabilidade técnica</h2></div>
         <div className="grid">
           <div style={{ gridColumn: "span 12" }}><TextArea label="Conclusão do responsável técnico (RF-098)" name="conclusion" required value={v.conclusion ?? ""} onChange={(x) => set("conclusion", x)} error={errs.conclusion} maxLength={20000} /></div>
+          <div style={{ gridColumn: "span 12" }}><TextField label="Parecer global (seção 13.1)" name="overallOpinion" value={v.overallOpinion ?? ""} onChange={(x) => set("overallOpinion", x)} maxLength={2000} hint="Síntese gerencial, ex.: Condição geral regular com necessidade de intervenções e aprofundamentos técnicos." disabled={ro} /></div>
           <div style={{ gridColumn: "span 12" }}><TextArea label="Limitações e ressalvas (RF-099)" name="limitations" value={v.limitations ?? ""} onChange={(x) => set("limitations", x)} maxLength={20000} hint="Itens sem acesso, inspeções parciais, documentos indisponíveis, prioridades e diagnósticos pendentes e ressalvas das avaliações são acrescentados automaticamente." /></div>
           <div className="c6"><SelectField label="Responsável técnico (RF-100)" name="technicalLeadId" required value={v.technicalLeadId ?? ""} onChange={(x) => set("technicalLeadId", x)} error={errs.technicalLeadId} placeholder="Selecione" disabled={ro}
             options={(o.data?.professionals ?? []).map((p) => [p.id, `${p.name} — ${p.professionalRegistry}`] as [string, string])} hint="Usuários com registro profissional cadastrado." /></div>

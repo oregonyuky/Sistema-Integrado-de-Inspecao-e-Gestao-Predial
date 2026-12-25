@@ -385,6 +385,22 @@ export async function publishRevision(ctx: Ctx, planId: string, raw: unknown) {
   });
 }
 
+/** Programa de Manutenção Predial (NBR 5674) em PDF ou DOCX, montado a partir do plano e dos registros atuais. */
+export async function exportMaintenancePlan(ctx: Ctx, id: string, format: string) {
+  if (format !== "pdf" && format !== "docx") throw invalid("Formato inválido: use pdf ou docx.");
+  await loadPlan(ctx, id);
+  const { maintenanceProgramBlocks } = await import("../report/maintenance-doc");
+  const { renderBlocksDocx, renderBlocksPdf } = await import("../report/render");
+  const d = await maintenanceProgramBlocks(ctx, id);
+  const opts = {
+    title: `${d.code} — Programa de Manutenção Predial`, author: d.author, subject: "Programa de manutenção predial (ABNT NBR 5674)",
+    footer: `${d.code} — Programa de Manutenção — Revisão ${String(d.version).padStart(2, "0")}${d.unpublished ? " (conteúdo atual, não publicado)" : ""}`, draft: false, coverHeading: "PROGRAMA DE MANUTENÇÃO PREDIAL",
+  };
+  const data = format === "pdf" ? await renderBlocksPdf(d.blocks, opts) : await renderBlocksDocx(d.blocks, opts);
+  const name = `${d.code}-programa-manutencao-rev${String(d.version).padStart(2, "0")}.${format}`;
+  return { data, name, mime: format === "pdf" ? "application/pdf" : "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
+}
+
 export async function getPlanRevision(ctx: Ctx, id: string) {
   ensureUuid(id, "Versão");
   const r = await db.maintenancePlanRevision.findFirst({ where: { id, organizationId: ctx.organizationId } });

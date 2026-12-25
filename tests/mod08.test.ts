@@ -19,6 +19,8 @@ import {
   createReport, createTemplateVersion, exportRevision, getReport, issueRevision, listReportTemplates, newRevision, reportOptions, revisionContent, updateRevision,
 } from "@/server/services/reports";
 import type { Ctx } from "@/server/context";
+import { renderDocx } from "@/server/report/render";
+import type { ReportContent } from "@/lib/report";
 import { buildingPayload, clientPayload, err, floorPayload, makeOrg, projectPayload, resetData } from "./helpers";
 
 beforeAll(async () => { await resetData(); });
@@ -218,5 +220,46 @@ describe("MOD-08 laudo", () => {
     const other = await makeOrg("Intrusa");
     expect((await err(getReport(other.admin, reportId))).status).toBe(404);
     expect((await err(exportRevision(other.admin, rev0, "pdf"))).status).toBe(404);
+  });
+
+  it("segue o modelo completo do laudo (NBR 16747): capa, controle, 14 seções e anexos A a E", async () => {
+    const c = await revisionContent(s.org.viewer, rev0);
+    expect(c.cover!.find(([k]) => k === "Código do documento")![1]).toMatch(/^LAU-\d{6} — Revisão 00$/);
+    expect(c.control!.history[0]).toMatchObject({ revision: "00", description: "Emissão inicial" });
+    expect(c.references!.norms.length).toBeGreaterThan(0);
+    expect(c.documentation.matrix!.length).toBe(c.documentation.requirements.length);
+    expect(c.annexes!.photos.length).toBe(c.occurrences.reduce((n, o) => n + o.photos.length, 0));
+    expect(c.annexes!.photos[0].code).toBe("A-01");
+    expect(c.occurrences[0].photoRefs).toContain("A-01");
+    expect(c.annexes!.fieldSheets.map((f) => f.code)).toEqual(c.occurrences.map((o) => o.publicCode));
+    expect(c.annexes!.anamnesisForm.map(([k]) => k)).toContain("Restrições de acesso");
+    expect(c.classification.table!.length).toBe(c.occurrences.length);
+    const xml = docxXml((await exportRevision(s.org.viewer, rev0, "docx")).data);
+    for (const t of ["CONTROLE DO DOCUMENTO", "SUMÁRIO", "OBJETIVO E FINALIDADE", "REFERÊNCIAS TÉCNICAS E CRITÉRIOS DE AVALIAÇÃO", "Terminologia utilizada", "Patamares de prioridade",
+      "Quadro consolidado das ocorrências", "PLANO CONSOLIDADO DE RECOMENDAÇÕES", "Modelo de registro de encerramento de ação", "ANEXO A — REGISTRO FOTOGRÁFICO", "Foto A-01",
+      "ANEXO B — FICHAS DE VISTORIA DE CAMPO", "ANEXO C — CHECKLIST DE DOCUMENTAÇÃO", "ANEXO D — FICHA DE ANAMNESE", "ANEXO E — MATRIZ DE CONTROLE DAS RECOMENDAÇÕES", "REFERÊNCIA NORMATIVA PRINCIPAL"])
+      expect(xml).toContain(t);
+    // Campos novos redigidos pelo responsável técnico
+    const rep = await getReport(s.org.viewer, reportId);
+    const draft = rep.revisions.find((x) => x.state === "DRAFT")!;
+    await updateRevision(s.org.editor, draft.id, {
+      templateId: draft.templateId, occurrenceIds: draft.occurrenceIds, photoIds: draft.photoIds, anamnesisIds: [], evaluationIds: [],
+      objective: "Avaliar a edificação para o plano de manutenção de 2027.", siteRepresentative: "Carlos Eduardo — zelador", documentAnalysis: "Acervo técnico incompleto.",
+      overallOpinion: "Condição geral regular com necessidade de intervenções",
+    });
+    const d = await revisionContent(s.org.viewer, draft.id);
+    expect(d.objective!.text).toContain("2027");
+    expect(d.identification.requester!.find(([k]) => k === "Representante durante a vistoria")![1]).toBe("Carlos Eduardo — zelador");
+    expect(d.documentation.analysisText).toBe("Acervo técnico incompleto.");
+    const dx = docxXml((await exportRevision(s.org.viewer, draft.id, "docx")).data);
+    expect(dx).toContain("CONDIÇÃO GERAL REGULAR COM NECESSIDADE DE INTERVENÇÕES");
+    expect(dx).toContain("Avaliar a edificação para o plano de manutenção de 2027.");
+    // Revisões emitidas antes do modelo completo (sem os campos novos) continuam exportando como eram.
+    const legacy = JSON.parse(JSON.stringify(c)) as ReportContent;
+    for (const k of ["cover", "control", "objective", "references", "overallOpinion", "closing", "annexes"] as const) delete (legacy as Record<string, unknown>)[k];
+    legacy.sections = legacy.sections.filter((x) => x.key !== "objetivo" && x.key !== "referencias");
+    const lx = docxXml(await renderDocx(legacy));
+    expect(lx).not.toContain("ANEXO A");
+    expect(lx).toContain(c.occurrences[0].title);
   });
 });

@@ -1,3 +1,4 @@
+import zlib from "node:zlib";
 import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/server/db";
 import { createClient } from "@/server/services/clients";
@@ -15,7 +16,7 @@ import { listOptions } from "@/server/services/options";
 import { createCampaign } from "@/server/services/campaigns";
 import {
   addMaintenanceEvidence, createActivity, createMaintenancePlan, getActivity, getMaintenanceEvidenceFile, getMaintenancePlan, getPlanRevision, listMaintenancePlans,
-  maintenanceCalendar, publishRevision, recordExecution, updateActivity, voidExecution,
+  exportMaintenancePlan, maintenanceCalendar, publishRevision, recordExecution, updateActivity, voidExecution,
 } from "@/server/services/maintenance";
 import { addMonths, dueDates, nthDue, stateOf } from "@/lib/maintenance";
 import { buildingPayload, clientPayload, err, floorPayload, makeOrg, projectPayload, resetData } from "./helpers";
@@ -24,6 +25,18 @@ beforeAll(async () => { await resetData(); });
 const fields = (e: { details?: unknown }) => ((e.details as { fields?: Record<string, string> })?.fields ?? {});
 const today = () => new Date().toISOString().slice(0, 10);
 const shift = (days: number) => { const d = new Date(); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10); };
+/** Texto de um DOCX: extrai word/document.xml do ZIP (deflate). */
+function docxXml(buf: Buffer) {
+  let i = 0;
+  while ((i = buf.indexOf(Buffer.from([0x50, 0x4b, 0x03, 0x04]), i)) >= 0) {
+    const method = buf.readUInt16LE(i + 8); const size = buf.readUInt32LE(i + 18); const nameLen = buf.readUInt16LE(i + 26); const extra = buf.readUInt16LE(i + 28);
+    const name = buf.subarray(i + 30, i + 30 + nameLen).toString();
+    const start = i + 30 + nameLen + extra;
+    if (name === "word/document.xml") { const data = buf.subarray(start, start + size); return (method === 8 ? zlib.inflateRawSync(data) : data).toString("utf8"); }
+    i = start;
+  }
+  return "";
+}
 const png = Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010806000000", "hex");
 
 async function scenario(name: string) {
@@ -167,6 +180,25 @@ describe("MOD-09 plano de manutenção", () => {
     // Histórico da atividade preserva valores anteriores.
     const h = (await getActivity(s.org.viewer, monthly)).history.find((x) => x.action === "UPDATE")!;
     expect(h.changes).toMatchObject({ frequencyUnit: { from: "MONTHS", to: "WEEKS" } });
+  });
+
+  it("exporta o Programa de Manutenção Predial (NBR 5674) em PDF e DOCX, com as atividades, o cronograma, os custos e os indicadores", async () => {
+    const pdf = await exportMaintenancePlan(s.org.viewer, planId, "pdf");
+    expect(pdf.name).toMatch(/^PMP-\d{6}-programa-manutencao-rev\d{2}\.pdf$/);
+    expect(pdf.data.subarray(0, 5).toString()).toBe("%PDF-");
+    expect((pdf.data.toString("latin1").match(/\/Type \/Page\b/g) ?? []).length).toBeGreaterThan(5);
+    const docx = await exportMaintenancePlan(s.org.viewer, planId, "docx");
+    expect(docx.data.subarray(0, 2).toString()).toBe("PK");
+    const xml = docxXml(docx.data);
+    for (const t of ["PROGRAMA DE MANUTENÇÃO PREDIAL", "CONTROLE DO DOCUMENTO", "Histórico de revisões", "SUMÁRIO", "1. APRESENTAÇÃO", "Inventário dos sistemas", "Modalidades de manutenção",
+      "6. PROGRAMA DE MANUTENÇÃO PREVENTIVA", "7. PROGRAMA DE MANUTENÇÃO ROTINEIRA", "Cronograma anual", "Previsão orçamentária", "9. PRIORIZAÇÃO DAS INTERVENÇÕES", "Fluxo de atendimento",
+      "14. INDICADORES DE DESEMPENHO", "Cumprimento do programa", "18. APROVAÇÃO DO DOCUMENTO", "ANEXO I — CHECKLIST DE MANUTENÇÃO PREVENTIVA", "ANEXO II — MODELO DE ORDEM DE SERVIÇO",
+      "ANEXO III — LIVRO DE REGISTRO DE MANUTENÇÃO", "ANEXO IV — CADASTRO DE EQUIPAMENTOS", "ANEXO V — MATRIZ DE CONTROLE DA MANUTENÇÃO", "ANEXO VI — MATRIZ DE RASTREABILIDADE DOCUMENTAL",
+      "Inspeção e lubrificação da bomba", "Limpeza dos reservatórios", "Hidráulica", "HidroServ Ltda"])
+      expect(xml).toContain(t);
+    expect((await err(exportMaintenancePlan(s.org.viewer, planId, "xls"))).status).toBe(422);
+    const other = await makeOrg("OutraExport");
+    expect((await err(exportMaintenancePlan(other.admin, planId, "pdf"))).status).toBe(404);
   });
 
   it("isola organizações", async () => {
