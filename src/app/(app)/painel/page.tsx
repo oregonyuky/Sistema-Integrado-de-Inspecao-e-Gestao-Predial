@@ -4,7 +4,7 @@ import { useState } from "react";
 import { qs } from "@/ui/api";
 import { ErrorBox, Loading, SelectField, useFetch } from "@/ui/kit";
 import { conditionLabels } from "@/lib/field";
-import { CH, ChartCard, ChartGrid, Donut, PRIORITY_LABELS } from "@/components/charts";
+import { CH, ChartCard, ChartGrid, CountText, CountUp, Donut, PRIORITY_LABELS, useChart } from "@/components/charts";
 
 type Bar = { key: string; label: string; value: number };
 type D = {
@@ -23,28 +23,65 @@ const COND_COLORS = { GOOD: "var(--ok, #2f7d4f)", FAIR: "#c99a2e", POOR: "#d46a2
 const n = (x: number) => x.toLocaleString("pt-BR");
 
 function Card({ id, title, value, sub, tone, wide }: { id: string; title: string; value: React.ReactNode; sub?: React.ReactNode; tone?: "bad" | "warn" | "ok"; wide?: boolean }) {
+  const ch = useChart();
   return (
-    <div className={`panel kpi${wide ? " kpi-largo" : ""}`} data-tone={tone}>
+    <div ref={ch.ref} className={`panel kpi${wide ? " kpi-largo" : ""} ${ch.cls}`} data-tone={tone}>
       <div className="kt">{title}</div>
-      <div className="kv">{value}</div>
+      <div className="kv">{typeof value === "string" ? <CountText text={value} run={ch.inView} /> : value}</div>
       {sub && <div className="ks">{sub}</div>}
       <div className="kid">{id}</div>
     </div>
   );
 }
 function Bars({ id, title, items, empty = "Sem ocorrências." }: { id: string; title: string; items: Bar[]; empty?: string }) {
+  const ch = useChart();
+  const [hot, setHot] = useState<string | null>(null);
   const max = Math.max(1, ...items.map((i) => i.value));
+  const total = items.reduce((s, i) => s + i.value, 0);
   return (
-    <section className="panel">
+    <section ref={ch.ref} className={`panel ${ch.cls}`}>
       <h2 className="ptitulo">{title}</h2>
       <p className="psub">{id}</p>
       {!items.length ? <p className="muted">{empty}</p> : items.map((i, ix) => (
-        <div key={i.key} className="pbar">
-          <span title={i.label}>{i.label}</span>
-          <span className="trilho"><span data-top={ix === 0 ? "" : undefined} style={{ width: `${(i.value / max) * 100}%`, minWidth: i.value ? 4 : 0 }} /></span>
-          <b>{i.value}</b>
+        <div key={i.key} className="pbar" data-dim={hot && hot !== i.key ? 1 : undefined}
+          {...ch.bind(<><b>{i.label}</b>: {n(i.value)} <span className="ch-tip-sub">({total ? String(Math.round((i.value / total) * 1000) / 10).replace(".", ",") : 0}% do total)</span></>, { enter: () => setHot(i.key), leave: () => setHot(null) })}>
+          <span>{i.label}</span>
+          <span className="trilho"><span className="ch-bar ch-grow-x" data-top={ix === 0 ? "" : undefined} style={{ width: `${(i.value / max) * 100}%`, minWidth: i.value ? 4 : 0, ["--d" as string]: `${Math.min(ix * 60, 700)}ms` }} /></span>
+          <b><CountUp value={i.value} run={ch.inView} /></b>
         </div>))}
+      {ch.tip}
     </section>
+  );
+}
+
+const COND_KEYS = ["GOOD", "FAIR", "POOR", "CRITICAL", "NONE"] as const;
+const condLabel = (c: (typeof COND_KEYS)[number]) => (c === "NONE" ? "Sem condição" : conditionLabels[c]);
+/** KPI-015 — condição por sistema, com dica por trecho e legenda que esconde/mostra a condição. */
+function ConditionBars({ items }: { items: D["kpis"]["KPI-015"] }) {
+  const ch = useChart();
+  const [hidden, setHidden] = useState<Set<string>>(() => new Set());
+  const [hot, setHot] = useState<string | null>(null);
+  const shown = COND_KEYS.filter((c) => !hidden.has(c));
+  const toggle = (c: string) => setHidden((h) => { const x = new Set(h); if (x.has(c)) x.delete(c); else if (shown.length > 1) x.add(c); return x; });
+  return (
+    <div ref={ch.ref} className={ch.cls}>
+      {items.map((s, ix) => {
+        const t = shown.reduce((a, c) => a + s[c], 0);
+        return (
+          <div key={s.key} style={{ display: "grid", gridTemplateColumns: "minmax(90px, 30%) 1fr 36px", gap: 8, alignItems: "center", marginBottom: 6 }}>
+            <span style={{ fontSize: 14 }}>{s.label}</span>
+            <span className="covbar ch-grow-x" role="img" aria-label={`${s.label}: ${COND_KEYS.map((c) => `${condLabel(c)} ${s[c]}`).join(", ")}`} style={{ ["--d" as string]: `${Math.min(ix * 60, 700)}ms` }}>
+              {COND_KEYS.map((c) => (s[c] && !hidden.has(c)) ? <span key={c} className="ch-bar" data-dim={hot && hot !== c ? 1 : undefined} style={{ width: `${(s[c] / Math.max(1, t)) * 100}%`, background: COND_COLORS[c] }}
+                {...ch.bind(<><b>{s.label}</b> · {condLabel(c)}: {n(s[c])} <span className="ch-tip-sub">({String(Math.round((s[c] / Math.max(1, t)) * 1000) / 10).replace(".", ",")}%)</span></>, { enter: () => setHot(c), leave: () => setHot(null) })} /> : null)}</span>
+            <b style={{ textAlign: "right" }}><CountUp value={t} run={ch.inView} /></b>
+          </div>);
+      })}
+      <div className="sub" style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 6 }}>{COND_KEYS.map((c) => (
+        <button key={c} type="button" className="ch-leg" aria-pressed={!hidden.has(c)} title={hidden.has(c) ? "Clique para mostrar" : "Clique para esconder"}
+          onClick={() => toggle(c)} onMouseEnter={() => setHot(c)} onMouseLeave={() => setHot(null)} onFocus={() => setHot(c)} onBlur={() => setHot(null)}>
+          <span aria-hidden="true" style={{ display: "inline-block", width: 10, height: 10, background: COND_COLORS[c], borderRadius: 2 }} /><span className="ch-leg-l">{condLabel(c)}</span></button>))}</div>
+      {ch.tip}
+    </div>
   );
 }
 const PAINEL_PRIORIDADE = { P1: "#B3382C", P2: "#F28C1E", P3: "#2F5D7C", NONE: "#9AA7B1" } as const;
@@ -133,14 +170,7 @@ export default function DashboardPage() {
         <section className="panel">
           <h2 className="ptitulo">Condição observada por sistema</h2>
           <p className="psub">KPI-015 · componentes inspecionados</p>
-          {!k["KPI-015"].length ? <p className="muted">Nenhum componente inspecionado.</p> : k["KPI-015"].map((s) => (
-            <div key={s.key} style={{ display: "grid", gridTemplateColumns: "minmax(90px, 30%) 1fr 36px", gap: 8, alignItems: "center", marginBottom: 6 }}>
-              <span style={{ fontSize: 14 }}>{s.label}</span>
-              <span className="covbar" title={(["GOOD", "FAIR", "POOR", "CRITICAL", "NONE"] as const).map((c) => `${c === "NONE" ? "Sem condição" : conditionLabels[c]}: ${s[c]}`).join(" · ")}>
-                {(["GOOD", "FAIR", "POOR", "CRITICAL", "NONE"] as const).map((c) => s[c] ? <span key={c} style={{ width: `${(s[c] / s.total) * 100}%`, background: COND_COLORS[c] }} /> : null)}</span>
-              <b style={{ textAlign: "right" }}>{s.total}</b>
-            </div>))}
-          <div className="sub" style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 6 }}>{(["GOOD", "FAIR", "POOR", "CRITICAL", "NONE"] as const).map((c) => <span key={c}><span style={{ display: "inline-block", width: 10, height: 10, background: COND_COLORS[c], borderRadius: 2, marginRight: 4 }} />{c === "NONE" ? "Sem condição" : conditionLabels[c]}</span>)}</div>
+          {!k["KPI-015"].length ? <p className="muted">Nenhum componente inspecionado.</p> : <ConditionBars items={k["KPI-015"]} />}
         </section>
       </>)}
       </div>

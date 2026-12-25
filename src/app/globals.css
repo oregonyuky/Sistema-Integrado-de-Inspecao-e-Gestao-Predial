@@ -599,3 +599,37 @@ a.hbar-row[data-tip]:hover::after, a.hbar-row[data-tip]:focus-visible::after { c
 .paramsbox > .muted { margin: 0 0 12px; font-size: 0.86rem; }
 .morebox { border: 1px solid #E1E7EE; border-radius: 12px; padding: 12px 16px; }
 .morebox > summary { cursor: pointer; font-weight: 700; color: var(--navy, #0F2A4A); }
+
+/* Gráficos dinâmicos: entrada animada ao aparecer na tela, dica flutuante, destaque e legenda clicável */
+.ch { position: relative; }
+.ch .ch-grow-x { transform-origin: left center; animation: chGrowX .85s cubic-bezier(.2,.8,.2,1) both var(--d, 0ms); animation-play-state: paused; }
+.ch svg .ch-grow-x, .ch svg .ch-pop { transform-box: fill-box; }
+.ch .ch-pop { transform-origin: center; animation: chPop .45s cubic-bezier(.3,1.5,.5,1) both calc(var(--d, 0ms) + 250ms); animation-play-state: paused; }
+.ch .ch-fade { animation: chFade .5s ease both calc(var(--d, 0ms) + 150ms); animation-play-state: paused; }
+.ch .ch-arc { animation: chArc 1s cubic-bezier(.2,.8,.2,1) both var(--d, 0ms); animation-play-state: paused; transition: stroke-dasharray .6s cubic-bezier(.2,.8,.2,1), stroke-dashoffset .6s cubic-bezier(.2,.8,.2,1), stroke-width .2s, opacity .2s; cursor: pointer; }
+.ch .ch-draw { stroke-dasharray: 1; animation: chDraw 1.1s cubic-bezier(.4,.1,.2,1) both; animation-play-state: paused; transition: stroke-width .2s; }
+.ch.ch-in .ch-grow-x, .ch.ch-in .ch-pop, .ch.ch-in .ch-fade, .ch.ch-in .ch-arc, .ch.ch-in .ch-draw { animation-play-state: running; }
+.ch .ch-bar { transition: width .6s cubic-bezier(.2,.8,.2,1), opacity .2s; }
+.ch circle { transition: r .15s, opacity .2s; }
+.ch [data-dim], .ch .ch-series, .ch .hbar-row, .ch .ch-cell { transition: opacity .2s, box-shadow .15s; }
+.ch [data-dim] { opacity: .35; }
+.ch .ch-cell { cursor: default; }
+.ch .ch-cell[data-hot] { box-shadow: inset 0 0 0 2px var(--navy, #0F2A4A); }
+.ch .ch-focus:focus { outline: none; }
+.ch .ch-focus:focus-visible { outline: 2px solid var(--navy, #0F2A4A); outline-offset: 3px; border-radius: 6px; }
+.ch-tip { position: absolute; z-index: 30; pointer-events: none; transform: translate(-50%, calc(-100% - 12px)); background: var(--navy, #0F2A4A); color: #fff; font-size: 12.5px; line-height: 1.45; padding: 7px 11px; border-radius: 8px; white-space: nowrap; box-shadow: 0 8px 20px rgba(15,42,74,.25); animation: chTipIn .12s ease both; }
+.ch-tip b { font-weight: 700; }
+.ch-tip .ch-tip-sub { color: #C9D6E3; }
+.ch-tip .ch-tip-sw { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; vertical-align: 0; }
+.ch a.hbar-row[data-tip]:hover::after { display: none; }
+.ch-leg { display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; box-shadow: none; min-height: 0; padding: 2px 6px; margin: -2px -6px; border-radius: 6px; font: inherit; color: inherit; cursor: pointer; text-align: left; transition: opacity .2s, background .15s; }
+.ch-leg:hover, .ch-leg:focus-visible { background: #EEF4FB; }
+.ch-leg[aria-pressed="false"] { opacity: .45; }
+.ch-leg[aria-pressed="false"] .ch-leg-l { text-decoration: line-through; }
+@keyframes chGrowX { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes chPop { from { transform: scale(0); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes chFade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes chArc { from { stroke-dasharray: 0 400; } }
+@keyframes chDraw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes chTipIn { from { opacity: 0; transform: translate(-50%, calc(-100% - 6px)); } }
+@media print { .ch *, .ch-tip { animation: none !important; transition: none !important; } .ch-tip { display: none; } }
