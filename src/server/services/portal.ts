@@ -13,6 +13,8 @@ import { ensureUuid } from "./common";
 import { userNames } from "./campaigns";
 import { loadGeometry } from "./field-geometry";
 import { exportRevision } from "./reports";
+import { exportMaintenancePlan, publishedPlan } from "./maintenance";
+import { addDays, frequencyText, type FrequencyUnit } from "@/lib/maintenance";
 import { notify, publishedIds, usersWith } from "./users";
 import { renderBlocksDocx, renderBlocksPdf } from "../report/render";
 import type { Block } from "../report/blocks";
@@ -156,11 +158,65 @@ export async function portalReportFile(ctx: Ctx, revisionId: string, format: str
   return exportRevision(ctx, revisionId, format);
 }
 
+// ═════════════ Manutenção (MOD-09 no portal) ═════════════
+
+/**
+ * Planos de manutenção do empreendimento como o cliente os vê: só planos ativos com versão publicada,
+ * com as atividades da versão publicada e o calendário calculado a partir delas (execuções reais).
+ * Não mostra custos, evidências nem as alterações ainda não publicadas.
+ */
+async function publishedPlansOf(ctx: Ctx, projectId: string) {
+  const plans = await db.maintenancePlan.findMany({ where: { projectId, organizationId: ctx.organizationId, status: "ACTIVE" }, select: { id: true, publicCode: true }, orderBy: { seq: "asc" } });
+  const out = [];
+  for (const p of plans) { const pub = await publishedPlan(ctx, p.id); if (pub) out.push({ id: p.id, publicCode: p.publicCode, pub }); }
+  return out;
+}
+
+export async function portalMaintenance(ctx: Ctx, projectId: string) {
+  await portalProject(ctx, projectId);
+  const t = today();
+  const plans = await publishedPlansOf(ctx, projectId);
+  return Promise.all(plans.map(async ({ id, publicCode, pub }) => {
+    const cal = await pub.calendar({});
+    const items = cal.items.map((i) => ({
+      activityId: i.activityId, activityCode: i.activityCode, title: i.title, maintenanceType: i.maintenanceType, target: i.target, responsible: i.responsible,
+      dueDate: i.dueDate, state: i.state, executedOn: i.execution?.executedOn ?? null,
+    }));
+    const { estimatedCost: _e, actualCost: _a, ...summary } = cal.summary;
+    return {
+      id, publicCode, title: pub.title, description: pub.description, startDate: pub.startDate, endDate: pub.endDate,
+      version: pub.revision.version, publishedAt: pub.revision.at,
+      summary, items,
+      next: items.filter((i) => i.state !== "DONE" && (i.state === "OVERDUE" || i.dueDate <= addDays(t, 90))).slice(0, 20),
+      activities: pub.activities.map((a) => ({
+        id: a.id, publicCode: a.publicCode, title: a.title, maintenanceType: a.maintenanceType,
+        target: a.system ? a.system.name : a.component ? `${a.component.publicCode} ${a.component.name}` : "—",
+        frequency: a.frequency ?? frequencyText(a.frequencyUnit as FrequencyUnit, a.frequencyValue), procedure: a.procedure, verification: a.verification,
+        responsible: a.responsible ? `${a.responsible.name}${a.responsible.companyName ? ` (${a.responsible.companyName})` : ""}` : "—",
+        norms: a.norms.map((n) => n.label),
+      })),
+    };
+  }));
+}
+
+/** Programa de Manutenção Predial (NBR 5674) da versão publicada, em PDF ou DOCX. */
+export async function portalMaintenanceFile(ctx: Ctx, planId: string, format: string) {
+  ensureUuid(planId, "Plano");
+  const p = await db.maintenancePlan.findFirst({ where: { id: planId, organizationId: ctx.organizationId }, select: { projectId: true } });
+  if (!p) throw notFound("Plano de manutenção");
+  await portalProject(ctx, p.projectId);
+  if (!(await publishedPlan(ctx, planId))) throw notFound("Plano de manutenção"); // sem versão publicada, não existe para o portal.
+  return exportMaintenancePlan(ctx, planId, format, { published: true });
+}
+
 // ═════════════ Resumo (RF-138) e histórico (RF-146) ═════════════
 
 export async function portalDashboard(ctx: Ctx, projectId: string) {
   const p = await portalProject(ctx, projectId);
-  const [occs, actions, reports] = await Promise.all([publishedOccurrences(ctx, projectId), portalActions(ctx, projectId), portalReports(ctx, projectId)]);
+  const [occs, actions, reports, plans] = await Promise.all([publishedOccurrences(ctx, projectId), portalActions(ctx, projectId), portalReports(ctx, projectId), publishedPlansOf(ctx, projectId)]);
+  const t = today();
+  const cals = await Promise.all(plans.map((p) => p.pub.calendar({})));
+  const mItems = cals.flatMap((c) => c.items);
   const by = <T,>(list: T[], key: (x: T) => string) => { const m: Record<string, number> = {}; for (const x of list) m[key(x)] = (m[key(x)] ?? 0) + 1; return m; };
   const campaigns = await db.inspectionCampaign.findMany({ where: { projectId, campaignStatus: { not: "CANCELLED" } }, select: { id: true, code: true, title: true, plannedStart: true, finishedAt: true }, orderBy: { plannedStart: "desc" } });
   const pubByCamp = by(occs, (o) => o.campaign.id);
@@ -170,6 +226,11 @@ export async function portalDashboard(ctx: Ctx, projectId: string) {
     actions: { total: actions.length, done: actions.filter((a) => a.status === "DONE").length, inProgress: actions.filter((a) => a.status === "IN_PROGRESS").length, overdue: actions.filter((a) => a.overdue).length,
       next: actions.filter((a) => a.status !== "DONE").slice(0, 5).map((a) => ({ id: a.id, publicCode: a.publicCode, title: a.title, dueDate: a.dueDate, overdue: a.overdue })) },
     reports: reports.slice(0, 3),
+    maintenance: plans.length ? {
+      plans: plans.length, overdue: mItems.filter((i) => i.state === "OVERDUE").length, pending: mItems.filter((i) => i.state === "PENDING").length,
+      done: mItems.filter((i) => i.state === "DONE").length, total: mItems.length,
+      next: mItems.filter((i) => i.state !== "DONE" && (i.state === "OVERDUE" || i.dueDate >= t)).slice(0, 5).map((i) => ({ activityCode: i.activityCode, title: i.title, dueDate: i.dueDate, state: i.state })),
+    } : null,
     // RF-146: inspeções com informação publicada.
     inspections: campaigns.filter((c) => pubByCamp[c.id] || reports.some((r) => r.campaign?.id === c.id)).map((c) => ({ id: c.id, code: c.code, title: c.title, date: day(c.finishedAt ?? c.plannedStart), occurrences: pubByCamp[c.id] ?? 0 })),
   };
@@ -291,7 +352,10 @@ export async function addComment(ctx: Ctx, raw: unknown) {
 export async function managementReport(ctx: Ctx, projectId: string, format: string) {
   if (format !== "pdf" && format !== "docx") throw invalid("Formato inválido: use pdf ou docx.");
   const d = await portalDashboard(ctx, projectId);
-  const [occs, actions, reports] = await Promise.all([publishedOccurrences(ctx, projectId), portalActions(ctx, projectId), portalReports(ctx, projectId)]);
+  const [occs, actions, reports, plans] = await Promise.all([publishedOccurrences(ctx, projectId), portalActions(ctx, projectId), portalReports(ctx, projectId), publishedPlansOf(ctx, projectId)]);
+  const t = today();
+  const cals = await Promise.all(plans.map((p) => p.pub.calendar({})));
+  const mItems = cals.flatMap((c) => c.items);
   const stamp = new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
   const br = (iso: string | null) => (iso ? iso.split("-").reverse().join("/") : "—");
   const st = { PENDING: "Pendente", IN_PROGRESS: "Em andamento", BLOCKED: "Bloqueada", DONE: "Concluída" } as const;

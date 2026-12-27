@@ -20,8 +20,22 @@ import { createPlan, listActions } from "@/server/services/actions";
 import { decidePublication, listNotifications, requestPublication } from "@/server/services/users";
 import {
   addComment, commentsOf, createRequest, listRequests, managementReport, portalActions, portalDashboard, portalOccurrence, portalOccurrences, portalPhoto, portalProjects,
-  portalReportFile, portalReports, triageRequest,
+  portalReportFile, portalReports, triageRequest, portalMaintenance, portalMaintenanceFile,
 } from "@/server/services/portal";
+import { createActivity, createMaintenancePlan, exportMaintenancePlan, publishRevision, recordExecution, updateActivity } from "@/server/services/maintenance";
+import zlib from "node:zlib";
+
+function docXml(buf: Buffer) {
+  let i = 0;
+  while ((i = buf.indexOf(Buffer.from([0x50, 0x4b, 0x03, 0x04]), i)) >= 0) {
+    const method = buf.readUInt16LE(i + 8); const size = buf.readUInt32LE(i + 18); const nameLen = buf.readUInt16LE(i + 26); const extra = buf.readUInt16LE(i + 28);
+    const name = buf.subarray(i + 30, i + 30 + nameLen).toString();
+    const start = i + 30 + nameLen + extra;
+    if (name === "word/document.xml") { const data = buf.subarray(start, start + size); return (method === 8 ? zlib.inflateRawSync(data) : data).toString("utf8"); }
+    i = start + size;
+  }
+  return "";
+}
 import { createReport, issueRevision, updateRevision, listReportTemplates } from "@/server/services/reports";
 import { buildingPayload, clientPayload, err, floorPayload, makeOrg, projectPayload, resetData } from "./helpers";
 
@@ -74,7 +88,7 @@ async function scenario() {
     const p = await requestPublication(org.editor, { entityType, entityId });
     await decidePublication(reviewer, p.id, "approve", {});
   };
-  return { org, project, other, c, o1, o2, ph1, ph2, reviewer, clientCtx, cu, publish };
+  return { org, project, other, c, o1, o2, ph1, ph2, reviewer, clientCtx, cu, publish, comp, resp };
 }
 type S = Awaited<ReturnType<typeof scenario>>;
 
@@ -175,6 +189,56 @@ describe("MOD-13 portal do cliente", () => {
     expect((await err(addComment(s.clientCtx, { entityType: "OCCURRENCE", entityId: s.o2, body: "x" }))).status).toBe(404); // não publicada
     expect((await err(addComment(s.org.viewer, { entityType: "OCCURRENCE", entityId: s.o1, body: "x" }))).status).toBe(403);
     await expect(db.portalComment.updateMany({ where: { entityId: s.o1 }, data: { body: "outro" } })).rejects.toThrow(/integrity/);
+  });
+
+  it("manutenção no portal: só plano com versão publicada, com as atividades dessa versão, calendário e programa para baixar", async () => {
+    const shift = (n: number) => { const d = new Date(); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+    const plan = await createMaintenancePlan(s.org.editor, s.project.id, { title: "Plano de manutenção", startDate: shift(-60), horizonMonths: 12 });
+    const base = {
+      target: "COMPONENT", componentId: s.comp.id, title: "Reaperto do quadro geral", maintenanceType: "PREVENTIVE", frequencyUnit: "MONTHS", frequencyValue: 1,
+      periodicityBasis: "ABNT NBR 5674", firstDueDate: shift(-45), procedure: "Reapertar bornes.", verification: "Checklist assinado.", responsibleId: s.resp.id,
+      documentIds: [], normSectionIds: [], estimatedCost: "300,00", costBasis: "Contrato interno",
+    };
+    const act = await createActivity(s.org.editor, plan.id, base);
+    // Sem versão publicada, o plano não existe para o portal.
+    expect(await portalMaintenance(s.clientCtx, s.project.id)).toEqual([]);
+    expect((await err(portalMaintenanceFile(s.clientCtx, plan.id, "pdf"))).status).toBe(404);
+    expect((await portalDashboard(s.clientCtx, s.project.id)).maintenance).toBeNull();
+
+    await publishRevision(s.org.editor, plan.id, { source: "INITIAL", reason: "Primeira versão." });
+    const first = (await portalMaintenance(s.clientCtx, s.project.id))[0];
+    const dueBefore = first.items.find((i) => i.state === "OVERDUE")!.dueDate;
+    await recordExecution(s.org.editor, act.id, { dueDate: dueBefore, executedOn: shift(-1), executedBy: "Elétrica Silva", notes: null, actualCost: null });
+    // Alteração ainda não publicada não aparece para o cliente.
+    await updateActivity(s.org.editor, act.id, { ...base, title: "Título interno não publicado" });
+
+    const [m] = await portalMaintenance(s.clientCtx, s.project.id);
+    expect(m).toMatchObject({ publicCode: plan.publicCode, version: 1 });
+    expect(m.activities.map((a) => a.title)).toEqual(["Reaperto do quadro geral"]);
+    expect(m.items.find((i) => i.dueDate === dueBefore)).toMatchObject({ state: "DONE", executedOn: shift(-1) });
+    expect(m.summary.DONE).toBe(1);
+    expect(m.summary.OVERDUE).toBeGreaterThanOrEqual(0);
+    expect(JSON.stringify(m)).not.toMatch(/estimatedCost|actualCost|300/); // sem custos no portal
+    expect(m.next.every((i) => i.state !== "DONE")).toBe(true);
+    const dash = await portalDashboard(s.clientCtx, s.project.id);
+    expect(dash.maintenance).toMatchObject({ plans: 1, done: 1 });
+
+    const pdf = await portalMaintenanceFile(s.clientCtx, plan.id, "pdf");
+    expect(pdf.data.subarray(0, 4).toString()).toBe("%PDF");
+    expect(pdf.name).toBe(`${plan.publicCode}-programa-manutencao-rev01.pdf`);
+    const docx = await portalMaintenanceFile(s.clientCtx, plan.id, "docx");
+    expect(docx.data.subarray(0, 2).toString()).toBe("PK");
+    const xml = docXml(docx.data);
+    expect(xml).toContain("Reaperto do quadro geral");
+    expect(xml).not.toContain("Título interno não publicado");
+    expect(xml).not.toContain("não publicado)"); // o programa do portal é sempre a versão publicada
+    // A equipe, no sistema, continua exportando o conteúdo atual.
+    const internal = docXml((await exportMaintenancePlan(s.org.editor, plan.id, "docx")).data);
+    expect(internal).toContain("Título interno não publicado");
+    // Plano de empreendimento não liberado para o cliente: 404.
+    const otherPlan = await createMaintenancePlan(s.org.editor, s.other.id, { title: "Outro", startDate: shift(0), horizonMonths: 12 });
+    expect((await err(portalMaintenanceFile(s.clientCtx, otherPlan.id, "pdf"))).status).toBe(404);
+    expect((await err(portalMaintenance(s.clientCtx, s.other.id))).status).toBe(404);
   });
 
   it("retirar a publicação tira o item do portal na hora", async () => {

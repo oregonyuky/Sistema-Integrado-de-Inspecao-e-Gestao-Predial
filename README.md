@@ -1126,8 +1126,17 @@ git pull && npm install && npx prisma generate && npm run db:migrate && npm run 
 
 `tsc` e `next build` passaram. As migrações e o seed foram aplicados num banco vazio (o seed rodou duas vezes sem duplicar). No navegador: a equipe pediu a publicação de foto, ação e laudo do ATENAS e o revisor aprovou; o cliente de demonstração entrou no portal, viu as abas, comentou na ocorrência, baixou o laudo e o relatório gerencial em PDF e enviou uma solicitação com foto; o administrador fez a triagem e respondeu; o cliente recebeu os avisos. Pela API, o cliente recebeu 403 na rota interna e 404 numa ocorrência não publicada. A 390 px não houve rolagem horizontal e não houve erros de página.
 
+## Manutenção no portal do cliente
+Sem migração nova. Aba **Manutenção** no portal e cartões no Resumo (manutenções atrasadas, realizadas e próximas manutenções).
+- **O que o cliente vê:** só planos de manutenção ativos com **versão publicada** (botão "Publicar versão" no plano, MOD-09). As atividades são as da versão publicada; alterações ainda não publicadas não aparecem. Plano sem versão publicada não existe para o portal (404).
+- **Na aba:** versão e data de publicação, vigência, totais (realizadas, atrasadas, pendentes em 30 dias, previstas), gráficos (situação e Gantt), próximas manutenções (atrasadas e previstas para 90 dias), calendário completo do período (recolhido, com filtro por situação) e atividades com periodicidade, responsável, procedimento, verificação e normas.
+- **Execuções:** a situação de cada data vem das execuções reais registradas pela equipe (realizada em dd/mm/aaaa). Na tela não aparecem custos nem comprovações (evidências).
+- **Programa de Manutenção (NBR 5674) em PDF e DOCX:** botão na aba; o documento é montado da versão publicada (rodapé "Revisão NN", sem "conteúdo atual, não publicado"). Nas seções de ações corretivas e de reincidência entram só ações e ocorrências publicadas ao cliente. O documento mantém as seções de orçamento (custos estimados) e de inventário documental do modelo. Na tela interna, a exportação continua com o conteúdo atual.
+- **Rotas:** `GET /api/portal/projects/{id}/maintenance` e `GET /api/portal/maintenance-plans/{id}/export?format=pdf|docx`, com o mesmo escopo de empreendimentos do portal.
+- **Teste:** 1 teste novo no MOD-13 confere plano sem versão oculto, atividade alterada depois da publicação oculta, execução real refletida, ausência de custos na tela, resumo, PDF e DOCX da versão publicada (e o interno com o conteúdo atual) e 404 para empreendimento não liberado.
+
 ## Limitações do MOD-13
-- Avisos só dentro do sistema; não há envio de e-mail nem push.
+- Avisos só dentro do sistema; não há envio de e-mail nem push. A publicação de uma nova versão do plano de manutenção não gera aviso ao cliente.
 - O cliente só comenta em empreendimento, ocorrência, ação publicada e solicitação (não em laudos ou fotos).
 - A solicitação aceita um arquivo (foto ou PDF). Ela não cria a ocorrência sozinha: a equipe registra no app de campo.
 - O relatório gerencial é gerado na hora e não fica guardado (o controle de versões de relatórios entra no MOD-15).

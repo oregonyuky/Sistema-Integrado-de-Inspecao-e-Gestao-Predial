@@ -2,7 +2,9 @@ import { db } from "../db";
 import type { Ctx } from "../context";
 import { day, num } from "../serializers";
 import { loadGeometry } from "../services/field-geometry";
-import { getMaintenancePlan, maintenanceCalendar } from "../services/maintenance";
+import { getMaintenancePlan, maintenanceCalendar, publishedPlan } from "../services/maintenance";
+import { publishedIds } from "../services/users";
+import { notFound } from "../errors";
 import { addDays, addMonths, revisionSourceLabels } from "@/lib/maintenance";
 import { responsibleRoleLabels } from "@/lib/labels";
 import * as M from "@/lib/maintenance-texts";
@@ -19,9 +21,22 @@ const pct = (a: number, b: number) => (b ? `${((a / b) * 100).toFixed(1).replace
 const MONTHS = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"];
 const ACTION_STATUS = { PENDING: "Aberta", IN_PROGRESS: "Em execução", BLOCKED: "Bloqueada", DONE: "Concluída" } as const;
 
-export async function maintenanceProgramBlocks(ctx: Ctx, planId: string): Promise<{ blocks: Block[]; code: string; title: string; version: number; unpublished: boolean; author: string }> {
+/**
+ * Com `published`, o programa sai da versão publicada do plano (portal do cliente): atividades da cópia congelada,
+ * e só ações e ocorrências publicadas ao cliente entram nas seções de corretivas e de reincidência.
+ */
+export async function maintenanceProgramBlocks(ctx: Ctx, planId: string, opts?: { published?: boolean }): Promise<{ blocks: Block[]; code: string; title: string; version: number; unpublished: boolean; author: string }> {
   const org = ctx.organizationId;
-  const plan = await getMaintenancePlan(ctx, planId);
+  const current = await getMaintenancePlan(ctx, planId);
+  const pub = opts?.published ? await publishedPlan(ctx, planId) : null;
+  if (opts?.published && !pub) throw notFound("Programa de manutenção publicado");
+  const plan = pub
+    ? { ...current, title: pub.title, description: pub.description, startDate: pub.startDate, horizonMonths: pub.horizonMonths, endDate: pub.endDate, unpublishedChanges: false,
+        activities: pub.activities.map((a) => ({ ...a, updatedAt: pub.revision.at })) }
+    : current;
+  const calendar = (raw: unknown) => (pub ? pub.calendar(raw) : maintenanceCalendar(ctx, planId, raw));
+  const pubActions = pub ? await publishedIds(org, plan.projectId, "ACTION") : null;
+  const pubOccs = pub ? await publishedIds(org, plan.projectId, "OCCURRENCE") : null;
   const project = await db.project.findFirstOrThrow({ where: { id: plan.projectId, organizationId: org }, include: { client: true, characteristics: true, buildings: { where: { status: "ACTIVE" }, orderBy: { sortOrder: "asc" } } } });
   const geo = await loadGeometry(ctx, plan.projectId);
   const acts = plan.activities.filter((a) => a.status === "ACTIVE");
@@ -66,8 +81,8 @@ export async function maintenanceProgramBlocks(ctx: Ctx, planId: string): Promis
   // Calendário do horizonte do plano (cronograma, orçamento, controle) e do início do plano até hoje (indicadores)
   const start = plan.startDate!;
   const end12 = addMonths(start, 12);
-  const year = await maintenanceCalendar(ctx, planId, { from: start, to: end12 });
-  const sinceStart = await maintenanceCalendar(ctx, planId, { from: start, to: today < start ? start : today });
+  const year = await calendar({ from: start, to: end12 });
+  const sinceStart = await calendar({ from: start, to: today < start ? start : today });
   const months: string[] = []; for (let i = 0; i < 12; i++) months.push(addMonths(start, i).slice(0, 7));
   const monthHead = months.map((m) => `${MONTHS[Number(m.slice(5, 7)) - 1]}${months[0].slice(0, 4) !== months[11].slice(0, 4) ? `/${m.slice(2, 4)}` : ""}`);
 
@@ -80,12 +95,12 @@ export async function maintenanceProgramBlocks(ctx: Ctx, planId: string): Promis
 
   // Plano de ação (corretivas em aberto) e reincidência das ocorrências
   const openActions = await db.actionItem.findMany({
-    where: { organizationId: org, status: "ACTIVE", plan: { projectId: plan.projectId }, executionStatus: { not: "DONE" } },
+    where: { organizationId: org, status: "ACTIVE", plan: { projectId: plan.projectId }, executionStatus: { not: "DONE" }, ...(pubActions ? { id: { in: [...pubActions] } } : {}) },
     select: { publicCode: true, title: true, dueDate: true, executionStatus: true, responsible: { select: { name: true } }, occurrence: { select: { publicCode: true, currentPriority: true } } }, orderBy: { dueDate: "asc" },
   }).catch(() => []);
-  const doneActions = await db.actionItem.findMany({ where: { organizationId: org, status: "ACTIVE", plan: { projectId: plan.projectId }, executionStatus: "DONE", completedAt: { not: null } }, select: { createdAt: true, completedAt: true } }).catch(() => []);
-  const occTotal = await db.fieldOccurrence.count({ where: { organizationId: org, status: "ACTIVE", record: { campaign: { projectId: plan.projectId } } } }).catch(() => 0);
-  const occRepeat = await db.fieldOccurrence.count({ where: { organizationId: org, status: "ACTIVE", record: { campaign: { projectId: plan.projectId } }, previousOccurrenceId: { not: null } } }).catch(() => 0);
+  const doneActions = await db.actionItem.findMany({ where: { organizationId: org, status: "ACTIVE", plan: { projectId: plan.projectId }, executionStatus: "DONE", completedAt: { not: null }, ...(pubActions ? { id: { in: [...pubActions] } } : {}) }, select: { createdAt: true, completedAt: true } }).catch(() => []);
+  const occTotal = await db.fieldOccurrence.count({ where: { organizationId: org, status: "ACTIVE", record: { campaign: { projectId: plan.projectId } }, ...(pubOccs ? { id: { in: [...pubOccs] } } : {}) } }).catch(() => 0);
+  const occRepeat = await db.fieldOccurrence.count({ where: { organizationId: org, status: "ACTIVE", record: { campaign: { projectId: plan.projectId } }, previousOccurrenceId: { not: null }, ...(pubOccs ? { id: { in: [...pubOccs] } } : {}) } }).catch(() => 0);
   const docs = await db.document.findMany({ where: { projectId: plan.projectId, organizationId: org, status: "ACTIVE" }, select: { title: true, createdAt: true, documentType: { select: { name: true } } }, orderBy: { createdAt: "desc" } });
 
   // ═════════════ Blocos ═════════════
