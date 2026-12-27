@@ -241,12 +241,23 @@ export async function setActivityStatus(ctx: Ctx, id: string, status: "ACTIVE" |
 // ═════════════ Calendário e controle (RF-111, RF-113) ═════════════
 
 type PlanRow = Awaited<ReturnType<typeof loadPlan>>;
+/** O que o calendário precisa de cada atividade (vale para a atividade atual e para a da versão publicada). */
+type CalActivity = {
+  id: string; publicCode: string; title: string; maintenanceType: string; target: string; responsible: string;
+  firstDueDate: string; frequencyUnit: string; frequencyValue: number | null; estimatedCost: number | null;
+};
 async function calendarOf(ctx: Ctx, p: PlanRow, raw: unknown) {
-  const q = calendarQuery.parse(raw ?? {});
-  const start = day(p.startDate)!;
-  const from = q.from ?? start; const to = q.to ?? addMonths(start, p.horizonMonths);
-  const t = today();
   const acts = await db.maintenanceActivity.findMany({ where: { planId: p.id, status: "ACTIVE" }, include: { system: { select: { name: true } }, component: { select: { publicCode: true, name: true } }, responsible: { select: { name: true } } }, orderBy: { seq: "asc" } });
+  return buildCalendar(day(p.startDate)!, p.horizonMonths, acts.map((a) => ({
+    id: a.id, publicCode: a.publicCode, title: a.title, maintenanceType: a.maintenanceType,
+    target: a.system ? a.system.name : `${a.component!.publicCode} ${a.component!.name}`, responsible: a.responsible.name,
+    firstDueDate: day(a.firstDueDate)!, frequencyUnit: a.frequencyUnit, frequencyValue: a.frequencyValue, estimatedCost: num(a.estimatedCost),
+  })), raw);
+}
+async function buildCalendar(start: string, horizonMonths: number, acts: CalActivity[], raw: unknown) {
+  const q = calendarQuery.parse(raw ?? {});
+  const from = q.from ?? start; const to = q.to ?? addMonths(start, horizonMonths);
+  const t = today();
   const execs = await db.maintenanceExecution.findMany({ where: { activityId: { in: acts.map((a) => a.id) }, status: "ACTIVE" }, include: { _count: { select: { evidences: true } } } });
   const execBy = new Map(execs.map((e) => [`${e.activityId}|${day(e.dueDate)}`, e]));
   const items: {
@@ -256,14 +267,14 @@ async function calendarOf(ctx: Ctx, p: PlanRow, raw: unknown) {
   for (const a of acts) {
     // Ocorrências atrasadas antes da janela também contam: o controle começa na data de início do plano.
     const lower = from < start ? from : start;
-    for (const d of dueDates(day(a.firstDueDate)!, a.frequencyUnit as FrequencyUnit, a.frequencyValue, lower, to)) {
+    for (const d of dueDates(a.firstDueDate, a.frequencyUnit as FrequencyUnit, a.frequencyValue, lower, to)) {
       const e = execBy.get(`${a.id}|${d}`);
       const state = stateOf(d, !!e, t);
       if (d < from && state !== "OVERDUE") continue;
       items.push({
         activityId: a.id, activityCode: a.publicCode, title: a.title, maintenanceType: a.maintenanceType,
-        target: a.system ? a.system.name : `${a.component!.publicCode} ${a.component!.name}`, responsible: a.responsible.name, dueDate: d, state,
-        execution: e ? { id: e.id, executedOn: day(e.executedOn)!, executedBy: e.executedBy, evidences: e._count.evidences, actualCost: num(e.actualCost) } : null, estimatedCost: num(a.estimatedCost),
+        target: a.target, responsible: a.responsible, dueDate: d, state,
+        execution: e ? { id: e.id, executedOn: day(e.executedOn)!, executedBy: e.executedBy, evidences: e._count.evidences, actualCost: num(e.actualCost) } : null, estimatedCost: a.estimatedCost,
       });
     }
   }
@@ -275,6 +286,29 @@ async function calendarOf(ctx: Ctx, p: PlanRow, raw: unknown) {
     actualCost: Math.round(items.reduce((n, i) => n + (i.execution?.actualCost ?? 0), 0) * 100) / 100,
   };
   return { summary, items: q.state ? items.filter((i) => i.state === q.state) : items };
+}
+
+/**
+ * Versão publicada do plano (a mais recente), para o portal do cliente e para o programa "publicado".
+ * As atividades vêm da cópia congelada; as execuções registradas contra elas são as reais.
+ */
+export type PublishedActivity = SerActivity;
+export async function publishedPlan(ctx: Ctx, planId: string) {
+  const p = await loadPlan(ctx, planId);
+  const r = await db.maintenancePlanRevision.findFirst({ where: { planId, organizationId: ctx.organizationId }, orderBy: { version: "desc" } });
+  if (!r || p.status !== "ACTIVE") return null;
+  const snap = r.snapshot as { plan: { publicCode: string; title: string; description: string | null; startDate: string; horizonMonths: number }; activities: SerActivity[] };
+  const activities = (snap.activities ?? []).map((a) => ({ ...a, status: "ACTIVE" as const }));
+  return {
+    plan: p, revision: { id: r.id, version: r.version, source: r.source, reason: r.reason, at: ts(r.createdAt) },
+    title: snap.plan.title, description: snap.plan.description, startDate: snap.plan.startDate, horizonMonths: snap.plan.horizonMonths,
+    endDate: addMonths(snap.plan.startDate, snap.plan.horizonMonths), activities,
+    calendar: (raw: unknown) => buildCalendar(snap.plan.startDate, snap.plan.horizonMonths, activities.map((a) => ({
+      id: a.id, publicCode: a.publicCode, title: a.title, maintenanceType: a.maintenanceType,
+      target: a.system ? a.system.name : a.component ? `${a.component.publicCode} ${a.component.name}` : "—", responsible: a.responsible?.name ?? "—",
+      firstDueDate: a.firstDueDate, frequencyUnit: a.frequencyUnit, frequencyValue: a.frequencyValue, estimatedCost: a.estimatedCost,
+    })), raw),
+  };
 }
 
 export async function maintenanceCalendar(ctx: Ctx, planId: string, raw: unknown) {
@@ -386,17 +420,17 @@ export async function publishRevision(ctx: Ctx, planId: string, raw: unknown) {
 }
 
 /** Programa de Manutenção Predial (NBR 5674) em PDF ou DOCX, montado a partir do plano e dos registros atuais. */
-export async function exportMaintenancePlan(ctx: Ctx, id: string, format: string) {
+export async function exportMaintenancePlan(ctx: Ctx, id: string, format: string, opts?: { published?: boolean }) {
   if (format !== "pdf" && format !== "docx") throw invalid("Formato inválido: use pdf ou docx.");
   await loadPlan(ctx, id);
   const { maintenanceProgramBlocks } = await import("../report/maintenance-doc");
   const { renderBlocksDocx, renderBlocksPdf } = await import("../report/render");
-  const d = await maintenanceProgramBlocks(ctx, id);
-  const opts = {
+  const d = await maintenanceProgramBlocks(ctx, id, opts);
+  const docOpts = {
     title: `${d.code} — Programa de Manutenção Predial`, author: d.author, subject: "Programa de manutenção predial (ABNT NBR 5674)",
     footer: `${d.code} — Programa de Manutenção — Revisão ${String(d.version).padStart(2, "0")}${d.unpublished ? " (conteúdo atual, não publicado)" : ""}`, draft: false, coverHeading: "PROGRAMA DE MANUTENÇÃO PREDIAL",
   };
-  const data = format === "pdf" ? await renderBlocksPdf(d.blocks, opts) : await renderBlocksDocx(d.blocks, opts);
+  const data = format === "pdf" ? await renderBlocksPdf(d.blocks, docOpts) : await renderBlocksDocx(d.blocks, docOpts);
   const name = `${d.code}-programa-manutencao-rev${String(d.version).padStart(2, "0")}.${format}`;
   return { data, name, mime: format === "pdf" ? "application/pdf" : "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
 }

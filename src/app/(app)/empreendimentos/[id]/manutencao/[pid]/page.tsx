@@ -48,7 +48,7 @@ export default function MaintenancePlanPage() {
       <div>
         <Link href={`/empreendimentos/${project.id}/manutencao`} className="sub">← Planos de manutenção</Link>
         <h2 style={{ margin: "4px 0" }}><span className="mono">{p.publicCode}</span> {p.title}</h2>
-        <div className="sub">Calendário de {fdate(p.startDate)} a {fdate(p.endDate)} · {p.revisions[0] ? `versão publicada v${p.revisions[0].version} (${fdt(p.revisions[0].at)})` : "nenhuma versão publicada"}</div>
+        <div className="sub">Calendário de {fdate(p.startDate)} a {fdate(p.endDate)} · {p.revisions[0] ? `versão publicada v${p.revisions[0].version} (${fdt(p.revisions[0].at)}) — é a que o cliente vê no portal` : "nenhuma versão publicada — o cliente só vê o plano no portal depois da primeira versão publicada"}</div>
         <div className="actions" style={{ marginTop: 8 }} aria-label="Exportar o programa de manutenção">
           <span className="sub">Programa de Manutenção Predial (NBR 5674):</span>
           <a className="btn btn-sm" href={`/api/maintenance-plans/${p.id}/export?format=pdf`}>PDF</a>

@@ -5,6 +5,8 @@ import { Suspense, useRef, useState } from "react";
 import { fdate } from "@/components/doc-ui";
 import { fdt } from "@/components/field-ui";
 import { CommentsPanel } from "@/components/CommentsPanel";
+import { MaintenanceCharts } from "@/components/project-charts";
+import { calendarStateBadge, calendarStateLabels, maintenanceTypeLabels, type CalendarState } from "@/lib/maintenance";
 import { api, ApiError } from "@/ui/api";
 import { Empty, ErrorBox, Loading, SelectField, TextArea, TextField, useFetch, useSession, useToast } from "@/ui/kit";
 
@@ -13,6 +15,14 @@ type Dash = {
   occurrences: { total: number; byPriority: Record<string, number>; bySystem: Record<string, number>; immediate: { id: string; publicCode: string; title: string }[] };
   actions: { total: number; done: number; inProgress: number; overdue: number; next: { id: string; publicCode: string; title: string; dueDate: string; overdue: boolean }[] };
   reports: R[]; inspections: { id: string; code: string; title: string; date: string | null; occurrences: number }[];
+  maintenance: { plans: number; overdue: number; pending: number; done: number; total: number; next: { activityCode: string; title: string; dueDate: string; state: CalendarState }[] } | null;
+};
+type MItem = { activityId: string; activityCode: string; title: string; maintenanceType: keyof typeof maintenanceTypeLabels; target: string; responsible: string; dueDate: string; state: CalendarState; executedOn: string | null };
+type MPlan = {
+  id: string; publicCode: string; title: string; description: string | null; startDate: string; endDate: string; version: number; publishedAt: string;
+  summary: { from: string; to: string; total: number; PLANNED: number; PENDING: number; OVERDUE: number; DONE: number };
+  items: MItem[]; next: MItem[];
+  activities: { id: string; publicCode: string; title: string; maintenanceType: keyof typeof maintenanceTypeLabels; target: string; frequency: string; procedure: string; verification: string; responsible: string; norms: string[] }[];
 };
 type O = { id: string; publicCode: string; title: string; campaign: { id: string; code: string }; location: { area: string | null; floor: string | null; room: string | null; detail: string | null }; system: string | null; priority: { level: string; label: string; deadline: string | null } | null; immediateRisk: boolean; nature: string | null; photos: { id: string; url: string }[] };
 type A = { id: string; publicCode: string; title: string; justification: string; responsible: string; dueDate: string; status: "PENDING" | "IN_PROGRESS" | "BLOCKED" | "DONE"; overdue: boolean; daysLate: number; priority: string | null; occurrence: { id: string; publicCode: string; title: string } | null };
@@ -22,7 +32,7 @@ type Q = { id: string; publicCode: string; title: string; description: string; l
 const actionStatus = { PENDING: "Pendente", IN_PROGRESS: "Em andamento", BLOCKED: "Bloqueada", DONE: "Concluída" } as const;
 const reqStatus = { RECEIVED: "Recebida — aguardando análise", ACCEPTED: "Aceita para vistoria", LINKED: "Ligada a uma ocorrência", DISMISSED: "Encerrada" } as const;
 const prioBadge = (l?: string) => (l === "P1" ? "badge-bad" : l === "P2" ? "badge-warn" : l === "P3" ? "badge-info" : "badge-plain");
-const TABS = [["resumo", "Resumo"], ["ocorrencias", "Ocorrências"], ["acoes", "Plano de ação"], ["laudos", "Laudos"], ["solicitacoes", "Solicitações"], ["mensagens", "Mensagens"]] as const;
+const TABS = [["resumo", "Resumo"], ["ocorrencias", "Ocorrências"], ["acoes", "Plano de ação"], ["manutencao", "Manutenção"], ["laudos", "Laudos"], ["solicitacoes", "Solicitações"], ["mensagens", "Mensagens"]] as const;
 
 export default function PortalProjectPage() { return <Suspense fallback={<Loading />}><PortalProject /></Suspense>; }
 
@@ -41,6 +51,7 @@ function PortalProject() {
       {tab === "resumo" && <Summary d={d} pid={pid} />}
       {tab === "ocorrencias" && <Occurrences pid={pid} inspections={d.inspections} />}
       {tab === "acoes" && <Actions pid={pid} />}
+      {tab === "manutencao" && <Maintenance pid={pid} />}
       {tab === "laudos" && <Reports pid={pid} />}
       {tab === "solicitacoes" && <Requests pid={pid} />}
       {tab === "mensagens" && <CommentsPanel type="PROJECT" id={pid} title="Mensagens com a equipe técnica" />}
@@ -57,10 +68,14 @@ function Summary({ d, pid }: { d: Dash; pid: string }) {
       {P.map(([k, l]) => <div key={k}><dt>{l}</dt><dd className={k === "P1" && d.occurrences.byPriority[k] ? "bad" : undefined}>{d.occurrences.byPriority[k] ?? 0}</dd></div>)}
       <div><dt>Ações concluídas</dt><dd className="ok">{d.actions.done}/{d.actions.total}</dd></div>
       <div><dt>Ações atrasadas</dt><dd className={d.actions.overdue ? "bad" : undefined}>{d.actions.overdue}</dd></div>
+      {d.maintenance && <div><dt>Manutenções atrasadas</dt><dd className={d.maintenance.overdue ? "bad" : undefined}>{d.maintenance.overdue}</dd></div>}
+      {d.maintenance && <div><dt>Manutenções realizadas</dt><dd className="ok">{d.maintenance.done}/{d.maintenance.total}</dd></div>}
     </dl>
     <div className="cols">
       <section className="panel"><div className="sectionhead"><h2>Próximos prazos</h2></div>
         {!d.actions.next.length ? <p className="muted">Nenhuma ação aberta publicada.</p> : <ul className="rowlist">{d.actions.next.map((a) => <li key={a.id}><span><b className="mono">{a.publicCode}</b> {a.title}</span><span style={{ color: a.overdue ? "var(--bad)" : undefined }}>{fdate(a.dueDate)}{a.overdue && " (atrasada)"}</span></li>)}</ul>}</section>
+      {d.maintenance && <section className="panel"><div className="sectionhead"><h2>Próximas manutenções</h2><Link className="btn btn-sm btn-quiet" href={`/portal/${pid}?aba=manutencao`}>Ver programa</Link></div>
+        {!d.maintenance.next.length ? <p className="muted">Nenhuma manutenção prevista.</p> : <ul className="rowlist">{d.maintenance.next.map((m) => <li key={`${m.activityCode}${m.dueDate}`}><span><b className="mono">{m.activityCode}</b> {m.title}</span><span style={{ color: m.state === "OVERDUE" ? "var(--bad)" : undefined }}>{fdate(m.dueDate)}{m.state === "OVERDUE" && " (atrasada)"}</span></li>)}</ul>}</section>}
       <section className="panel"><div className="sectionhead"><h2>Ocorrências por sistema</h2></div>
         {!Object.keys(d.occurrences.bySystem).length ? <p className="muted">—</p> : <ul className="rowlist">{Object.entries(d.occurrences.bySystem).map(([k, v]) => <li key={k}><span>{k}</span><b>{v}</b></li>)}</ul>}</section>
     </div>
@@ -105,6 +120,70 @@ function Actions({ pid }: { pid: string }) {
         <td data-label="Responsável">{a.responsible}</td>
         <td data-label="Prazo"><span style={{ color: a.overdue ? "var(--bad)" : undefined, fontWeight: a.overdue ? 600 : undefined }}>{fdate(a.dueDate)}</span>{a.overdue && <div><span className="badge badge-bad">atrasada {a.daysLate} dia(s)</span></div>}</td>
         <td data-label="Situação"><span className={`badge ${a.status === "DONE" ? "badge-ok" : a.status === "BLOCKED" ? "badge-bad" : a.status === "IN_PROGRESS" ? "badge-info" : "badge-plain"}`}>{actionStatus[a.status]}</span></td>
+      </tr>))}</tbody></table></div>;
+}
+
+function Maintenance({ pid }: { pid: string }) {
+  const { data, error } = useFetch<MPlan[]>(`/api/portal/projects/${pid}/maintenance`);
+  const [sel, setSel] = useState("");
+  const [stateF, setStateF] = useState("");
+  if (error) return <ErrorBox error={error} />;
+  if (!data) return <Loading />;
+  if (!data.length) return <Empty title="Nenhum plano de manutenção publicado">O programa de manutenção aparece aqui quando a equipe técnica publica uma versão do plano.</Empty>;
+  const p = data.find((x) => x.id === sel) ?? data[0];
+  const items = stateF ? p.items.filter((i) => i.state === stateF) : p.items;
+  return (<>
+    {data.length > 1 && <div className="grid"><div className="c6"><SelectField label="Plano" name="plan" value={p.id} onChange={setSel} options={data.map((x) => [x.id, `${x.publicCode} ${x.title}`] as [string, string])} /></div></div>}
+    <section className="panel">
+      <div className="sectionhead" style={{ flexWrap: "wrap", gap: 8 }}>
+        <div><h2><span className="mono">{p.publicCode}</span> {p.title}</h2>
+          <p className="sub" style={{ margin: 0 }}>Versão {String(p.version).padStart(2, "0")} publicada em {fdt(p.publishedAt)} · vigência de {fdate(p.startDate)} a {fdate(p.endDate)}</p></div>
+        <span className="actions"><a className="btn btn-sm" href={`/api/portal/maintenance-plans/${p.id}/export?format=pdf`}>Programa (PDF)</a><a className="btn btn-sm btn-quiet" href={`/api/portal/maintenance-plans/${p.id}/export?format=docx`}>DOCX</a></span>
+      </div>
+      {p.description && <p className="prewrap" style={{ marginTop: 8 }}>{p.description}</p>}
+      <dl className="stats" style={{ marginTop: 12 }}>
+        <div><dt>Realizadas</dt><dd className="ok">{p.summary.DONE}</dd></div>
+        <div><dt>Atrasadas</dt><dd className={p.summary.OVERDUE ? "bad" : undefined}>{p.summary.OVERDUE}</dd></div>
+        <div><dt>Pendentes (30 dias)</dt><dd>{p.summary.PENDING}</dd></div>
+        <div><dt>Previstas</dt><dd>{p.summary.PLANNED}</dd></div>
+      </dl>
+    </section>
+    <MaintenanceCharts summary={p.summary} items={p.items} />
+    <section className="panel"><div className="sectionhead"><h2>Próximas manutenções</h2></div>
+      <p className="sub" style={{ marginTop: 0 }}>Atrasadas e previstas para os próximos 90 dias.</p>
+      {!p.next.length ? <p className="muted">Nenhuma manutenção atrasada ou prevista para os próximos 90 dias.</p> : <MaintTable items={p.next} />}
+    </section>
+    <details className="panel"><summary style={{ cursor: "pointer" }}><h2 style={{ display: "inline" }}>Calendário completo do período</h2> <span className="sub">({p.summary.total} data(s) previstas, de {fdate(p.summary.from)} a {fdate(p.summary.to)})</span></summary>
+      <div className="grid" style={{ marginTop: 12 }}><div className="c4"><SelectField label="Situação" name="mstate" value={stateF} onChange={setStateF} placeholder="Todas" options={Object.entries(calendarStateLabels) as [string, string][]} /></div></div>
+      {!items.length ? <p className="muted">Nenhuma manutenção com essa situação.</p> : <MaintTable items={items} />}
+    </details>
+    <section className="panel"><div className="sectionhead"><h2>Atividades do programa</h2></div>
+      <div className="tablewrap"><table className="t stack">
+        <thead><tr><th>Atividade</th><th>Sistema / componente</th><th>Periodicidade</th><th>Responsável</th></tr></thead>
+        <tbody>{p.activities.map((a) => (
+          <tr key={a.id}>
+            <td className="first"><b className="mono">{a.publicCode}</b> <b>{a.title}</b><div className="sub">{maintenanceTypeLabels[a.maintenanceType]}</div>
+              <details style={{ marginTop: 4 }}><summary className="sub" style={{ cursor: "pointer" }}>Procedimento e verificação</summary>
+                <div className="prewrap" style={{ fontSize: 13.5 }}>{a.procedure}</div><div className="sub" style={{ marginTop: 4 }}><b>Verificação:</b> {a.verification}</div>
+                {a.norms.length > 0 && <div className="sub" style={{ marginTop: 4 }}><b>Normas:</b> {a.norms.join("; ")}</div>}</details></td>
+            <td data-label="Sistema / componente">{a.target}</td>
+            <td data-label="Periodicidade">{a.frequency}</td>
+            <td data-label="Responsável">{a.responsible}</td>
+          </tr>))}</tbody></table></div>
+    </section>
+  </>);
+}
+
+function MaintTable({ items }: { items: MItem[] }) {
+  return <div className="tablewrap"><table className="t stack">
+    <thead><tr><th>Data prevista</th><th>Atividade</th><th>Sistema / componente</th><th>Responsável</th><th>Situação</th></tr></thead>
+    <tbody>{items.map((i) => (
+      <tr key={`${i.activityId}${i.dueDate}`}>
+        <td className="first"><span style={{ color: i.state === "OVERDUE" ? "var(--bad)" : undefined, fontWeight: i.state === "OVERDUE" ? 600 : undefined }}>{fdate(i.dueDate)}</span></td>
+        <td data-label="Atividade"><b className="mono">{i.activityCode}</b> {i.title}<div className="sub">{maintenanceTypeLabels[i.maintenanceType]}</div></td>
+        <td data-label="Sistema / componente">{i.target}</td>
+        <td data-label="Responsável">{i.responsible}</td>
+        <td data-label="Situação"><span className={`badge ${calendarStateBadge[i.state]}`}>{calendarStateLabels[i.state]}</span>{i.executedOn && <div className="sub">realizada em {fdate(i.executedOn)}</div>}</td>
       </tr>))}</tbody></table></div>;
 }
 
